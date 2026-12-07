@@ -1,0 +1,13 @@
+{
+  "_aciklama": "Sertleşmiş (kürlenmiş) bağlayıcı yoğunlukları, kg/m3. Gözeneklilik hesabındaki rho_b. Değerler başlangıç tahminidir; üretici teknik föyü veya literatürle doğrulanmalıdır (Rapor 4.2).",
+  "sitrik_asit": {
+    "ad": "Sitrik asit",
+    "yogunluk": 1665,
+    "kaynak": "Susuz sitrik asit katı yoğunluğu; kürlenmiş ağ yapısı için doğrulanmalı"
+  },
+  "pva": {
+    "ad": "PVA tutkalı",
+    "yogunluk": 1250,
+    "kaynak": "Kuru PVA film yoğunluğu aralığı 1190-1310; kullanılan ürünün teknik föyüyle doğrulanmalı"
+  }
+}

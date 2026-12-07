@@ -1,0 +1,2 @@
+# Her (numune, koşul, tekrar, frekans) için bir satır. kosul: 1 = rijit, 2 = 30 mm boşluk. tekrar: 1 veya 2.
+recete,numune,kosul,tekrar,frekans_hz,alfa

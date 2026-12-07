@@ -1,0 +1,150 @@
+{% extends "temel.html" %}
+{% block baslik %}Simülasyon{% endblock %}
+{% block icerik %}
+<!-- Kayıtlı reçete seçimi için ayrı form (ana formun içine form konamaz; select "form" özniteliğiyle buna bağlı) -->
+<form id="recete-formu" method="get" action="{{ url_for('simulasyon') }}"></form>
+
+<div class="simulasyon">
+
+  <!-- ===== SOL: GİRDİLER ===== -->
+  <form method="get" class="girdiler yazdirma" id="girdi-formu">
+    <input type="hidden" name="hesapla" value="1">
+
+    {% if receteler %}
+    <div class="recete-sec">
+      <label>Kayıtlı reçete
+        <select name="recete" form="recete-formu" onchange="if (this.value) this.form.submit()">
+          <option value="">— seç —</option>
+          {% for ad in receteler %}
+            <option value="{{ ad }}" {{ 'selected' if ad == yuklenen }}>{{ ad }}{{ ' 🔒' if ad in kilitliler }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    {% endif %}
+
+    <label>Bağlayıcı
+      <select name="baglayici">
+        {% for anahtar, b in baglayicilar.items() %}
+          <option value="{{ anahtar }}" {{ 'selected' if degerler.baglayici == anahtar }}>{{ b.ad }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    {% for ad, etiket, birim, _, ipucu in ana_alanlar %}
+    <label><span>{{ etiket }} <span class="birim">({{ birim }})</span></span>
+      <input name="{{ ad }}" value="{{ degerler[ad] }}" inputmode="decimal">
+      {% if ipucu %}<small>{{ ipucu }}</small>{% endif %}
+    </label>
+    {% endfor %}
+
+    <details {{ 'open' if gelismis_acik }}>
+      <summary>Gelişmiş ayarlar</summary>
+      {% for ad, etiket, birim, _, ipucu in gelismis_alanlar %}
+      <label><span>{{ etiket }}{% if birim %} <span class="birim">({{ birim }})</span>{% endif %}</span>
+        <input name="{{ ad }}" value="{{ degerler[ad] }}" inputmode="decimal">
+        {% if ipucu %}<small>{{ ipucu }}</small>{% endif %}
+      </label>
+      {% endfor %}
+    </details>
+
+    <button type="submit" class="dugme genis-dugme">Hesapla</button>
+  </form>
+
+  <!-- ===== SAĞ: SONUÇ ===== -->
+  <section class="sonuclar">
+    {% if hatalar %}
+      <div class="mesaj hata"><strong>Hesaplanamadı:</strong>
+        <ul>{% for h in hatalar %}<li>{{ h }}</li>{% endfor %}</ul></div>
+    {% endif %}
+
+    {% if sonuc %}
+      {% set t = sonuc.tahmin %}{% set hk = sonuc.hedef %}
+
+      <!-- 1. Hedef karşılandı mı? -->
+      <div class="hedef-kutusu {{ ('basari' if hk.ortalama_gecti else 'hata') if hk.resmi_kosul else 'notr' }} yazdirma">
+        <div class="hedef-baslik">
+          {% if hk.ortalama_gecti %}Hedef karşılanıyor{% else %}Hedef karşılanmıyor{% endif %}
+          <span class="hedef-deger">ortalama α = {{ hk.ortalama|tr }}</span>
+        </div>
+        <div class="kucuk">
+          Hedef: 500–2000 Hz ortalama α ≥ 0,50 · {{ sonuc.montaj }}
+          {% if not hk.resmi_kosul %}· resmî hedef 30 mm boşluk için tanımlı, bu sonuç bilgi amaçlı{% endif %}
+          {% if hk.ortalama_gecti and not hk.tum_bantlar_gecti %}· hedefin altındaki bantlar: {{ hk.gecemeyen_bantlar|map('int')|join(', ') }} Hz{% endif %}
+        </div>
+      </div>
+
+      {% if K_kaynagi == "teorik" %}
+      <div class="mesaj uyari yazdirma"><strong>Sonuçlar yalnızca teorik.</strong> Model henüz ölçümle ayarlanmadı (K = {{ K|int }}).
+        Ölçümler yüklenip Doğrulama sekmesinde kalibrasyon yapılınca ayarlı K burada kendiliğinden kullanılır.</div>
+      {% endif %}
+      {% for u in uyarilar %}<div class="mesaj uyari yazdirma">{{ u|insan_dili }}</div>{% endfor %}
+
+      <!-- 2. Ses yutma grafiği -->
+      <img class="grafik yazdirma" src="{{ sonuc.grafik }}" alt="Ses yutma katsayısının frekansa göre tahmini">
+      <p class="kucuk yazdirma">K = {{ K|binlik }} ({{ K_kaynagi }}) · σ = {{ t.sigma|binlik }} Pa·s/m² · gözeneklilik {{ t.gozenek.gozeneklilik|tr(3) }} ·
+        model {{ t.gecerli_bant_sayisi }}/{{ t.frekanslar|length }} bantta geçerlilik aralığında</p>
+
+      <details class="yardim yazdirma">
+        <summary>α nedir, grafik nasıl okunur?</summary>
+        <p><strong>α (ses yutma katsayısı)</strong>, levhaya çarpan sesin ne kadarının yansımadan yutulduğunu gösterir:
+          0 = hepsi yansır, 1 = hepsi yutulur, 0,50 = yarısı yutulur. Yatay eksen frekanstır: solda kalın, sağda ince sesler.
+          Hedef, gri alandaki (500–2000 Hz) noktaların ortalamasının 0,50'yi geçmesidir.</p>
+        <p>Ses, levhanın içindeki boşluklarda havayı ileri geri iter; hava dar kanallarda sürtünerek sesin enerjisini ısıya çevirir.
+          Hava çok kolay geçerse sürtünme az olur, hiç geçemezse ses yüzeyden yansır; en iyi yutma ikisinin arasındadır.</p>
+        <table class="dar">
+          <thead><tr><th>Girdi</th><th>α'ya etkisi</th></tr></thead>
+          <tbody>
+            <tr><td>Kalınlık ↑</td><td>Artar, özellikle kalın seslerde (ses içeride daha uzun yol alır)</td></tr>
+            <tr><td>Hava boşluğu ↑</td><td>Artar, özellikle kalın seslerde (az malzemeyle daha çok yutma)</td></tr>
+            <tr><td>Yoğunluk</td><td>Çok düşük de çok yüksek de kötü; arada en iyi bir değer var</td></tr>
+            <tr><td>Tane boyutu ↓</td><td>Kanallar daralır, hava zor geçer (σ artar)</td></tr>
+            <tr><td>Bağlayıcı oranı</td><td>Modelde etkisi az; gerçekte gözenekleri tıkayıp α'yı düşürebilir (ölçüm gösterecek)</td></tr>
+            <tr><td>Levha eni ve boyu</td><td>Etkisiz; yalnızca tartım miktarını değiştirir</td></tr>
+          </tbody>
+        </table>
+        <p class="kucuk">İçi boş noktalar: modelin güvenilir olduğu aralığın dışında kalan tahminler. Sonuçlar dik gelişli α'dır (empedans tüpü), NRC değildir.</p>
+      </details>
+
+      <!-- 3. Tartım listesi -->
+      <div class="kart tartim-karti">
+        <div class="baslik-satiri">
+          <h2>Tartım listesi · {{ sonuc.olcu }}</h2>
+          <button class="dugme ikincil yazdirma" onclick="window.print()">Yazdır</button>
+        </div>
+        {% set L = sonuc.liste %}
+        <table class="tartim">
+          <tbody>
+            <tr class="ana"><td>Talaş (nemli)</td><td class="sayi">{{ L.tartilacak_talas_g|tr }} g</td><td class="isaret">☐</td></tr>
+            <tr class="ana"><td>Bağlayıcı çözeltisi</td><td class="sayi">{{ L.tartilacak_cozelti_g|tr }} g</td><td class="isaret">☐</td></tr>
+            <tr><td>Kuru talaş</td><td class="sayi">{{ L.kuru_talas_g|tr }} g</td><td></td></tr>
+            <tr><td>Kuru bağlayıcı</td><td class="sayi">{{ L.kuru_baglayici_g|tr }} g</td><td></td></tr>
+            <tr><td>Karışım nemi</td><td class="sayi">%{{ L.karisim_nemi_yuzde|tr(1) }}</td><td></td></tr>
+          </tbody>
+        </table>
+        {% if L.karisim_nemi_yuzde > 15 %}
+          <div class="mesaj uyari">Karışım nemi yüksek: sıcak preste buhar kabarması riski. Daha derişik çözelti veya ön kurutma düşünülebilir.</div>
+        {% endif %}
+        <div class="imza"><span>Tarih: {{ tarih }}</span><span>Tartan: ________________</span><span>Terazi: 0,01 g</span></div>
+      </div>
+
+      <!-- 4. Reçete olarak kaydet -->
+      <form method="post" action="{{ url_for('recete_kaydet') }}" class="kaydet yazdirma">
+        {% for k, v in degerler.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+        <input name="ad" placeholder="Reçete adı, ör. R3" maxlength="20" required value="{{ yuklenen if yuklenen and yuklenen not in kilitliler else '' }}">
+        <button type="submit" class="dugme ikincil">Reçete olarak kaydet</button>
+        {% if yuklenen and yuklenen not in kilitliler %}
+          <button type="submit" form="sil-formu" class="baglanti tehlike">{{ yuklenen }} reçetesini sil</button>
+        {% endif %}
+      </form>
+      {% if yuklenen and yuklenen not in kilitliler %}
+      <form id="sil-formu" method="post" action="{{ url_for('recete_sil', ad=yuklenen) }}"
+            onsubmit="return confirm('{{ yuklenen }} silinsin mi?');"></form>
+      {% endif %}
+      {% if yuklenen in kilitliler %}
+        <p class="kucuk yazdirma">🔒 {{ yuklenen }} için kör tahmin kaydedilmiş; bu reçete değiştirilemez. Değişiklikleri yeni bir adla kaydedebilirsiniz.</p>
+      {% endif %}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "temel.html" %}
+{% block baslik %}Rapor{% endblock %}
+{% block icerik %}
+<div class="baslik-satiri yazdirma">
+  <div></div>
+  <div class="dugmeler">
+    <a class="dugme" href="{{ url_for('rapor_indir') }}">Markdown indir</a>
+    <button class="dugme ikincil" onclick="window.print()">Yazdır / PDF</button>
+  </div>
+</div>
+<p class="aciklama yazdirma">Rapor o anki verilerden üretilir: ölçüm eklendikçe bölümler kendiliğinden dolar.
+Grafikler için Doğrulama sayfasının en altındaki indirme bağlantılarını kullanın.</p>
+<article class="kart rapor">
+  {{ rapor_html|safe }}
+</article>
+{% endblock %}

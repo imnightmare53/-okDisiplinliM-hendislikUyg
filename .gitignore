@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+veri/sonuclar/*
+!veri/sonuclar/.gitkeep
+.venv/
+.pytest_cache/

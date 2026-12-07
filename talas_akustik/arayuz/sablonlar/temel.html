@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block baslik %}Talaş Akustik{% endblock %} · Simülasyon Aracı</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='stil.css') }}">
+</head>
+<body>
+  <header class="ust yazdirma">
+    <div class="marka">Talaş Akustik <span>Simülasyon Aracı</span></div>
+    <nav>
+      {% for adres, ad in menu %}
+        <a href="{{ url_for(adres) }}" class="{{ 'aktif' if aktif == adres else '' }}">{{ ad }}</a>
+      {% endfor %}
+    </nav>
+  </header>
+
+  <main>
+    {% with mesajlar = get_flashed_messages(with_categories=true) %}
+      {% for tur, mesaj in mesajlar %}
+        <div class="mesaj {{ tur }} yazdirma">{{ mesaj }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    {% block icerik %}{% endblock %}
+  </main>
+
+  <footer class="yazdirma">MHN 4001 · Grup 2 · Dik gelişli ses yutma (ISO 10534-2) · Sonuçlar NRC değildir</footer>
+</body>
+</html>

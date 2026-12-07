@@ -1,0 +1,36 @@
+{
+  "_aciklama": "Reçeteler laboratuvar birimleriyle. Web arayüzündeki Reçeteler sayfasından düzenleyin.",
+  "R1": {
+    "baglayici_turu": "sitrik_asit",
+    "baglayici_yuzde": 20,
+    "hedef_yogunluk_kgm3": 400,
+    "kalinlik_mm": 20,
+    "tane_boyutu_mm": 1.5,
+    "talas_nemi_yuzde": 4,
+    "cozelti_yuzde": 50,
+    "hava_boslugu_mm": 0,
+    "aciklama": "Kalibrasyon reçetesi, %20 bağlayıcı (Rapor §4.3)"
+  },
+  "R2": {
+    "baglayici_turu": "sitrik_asit",
+    "baglayici_yuzde": 30,
+    "hedef_yogunluk_kgm3": 400,
+    "kalinlik_mm": 20,
+    "tane_boyutu_mm": 1.5,
+    "talas_nemi_yuzde": 4,
+    "cozelti_yuzde": 50,
+    "hava_boslugu_mm": 0,
+    "aciklama": "Kalibrasyon reçetesi, %30 bağlayıcı; R1 ile aynı yoğunluk ve kalınlık"
+  },
+  "RD": {
+    "baglayici_turu": "sitrik_asit",
+    "baglayici_yuzde": 20,
+    "hedef_yogunluk_kgm3": 500,
+    "kalinlik_mm": 20,
+    "tane_boyutu_mm": 1.5,
+    "talas_nemi_yuzde": 4,
+    "cozelti_yuzde": 50,
+    "hava_boslugu_mm": 0,
+    "aciklama": "Doğrulama reçetesi; yoğunluk R1'den %25 fazla (yön ekiple teyit edilmeli)"
+  }
+}

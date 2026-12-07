@@ -1,0 +1,20 @@
+{% extends "temel.html" %}
+{% block baslik %}Hata{% endblock %}
+{% block icerik %}
+<h1>Bir hata oluştu</h1>
+<div class="mesaj hata">
+  <strong>{{ tur }}</strong>: {{ mesaj }}
+</div>
+{% if satirlar %}
+<p class="kucuk">Hatanın çıktığı yer (projedeki dosyalar, en son çağrılan en altta):</p>
+<pre class="hata-yeri">{% for s in satirlar %}{{ s }}
+{% endfor %}</pre>
+{% endif %}
+<p class="aciklama">
+  Sık görülen sebepler: bir dosyanın eski sürümde kalması (<code>AttributeError</code>, <code>ImportError</code>,
+  <code>TypeError</code>), eksik şablon (<code>TemplateNotFound</code>) veya kurulmamış kütüphane
+  (<code>ModuleNotFoundError</code> → <code>pip install -r requirements.txt</code>).
+  Düzelttikten sonra sunucuyu yeniden başlatın (Ctrl+C, sonra tekrar çalıştırın).
+</p>
+<p><a href="{{ url_for('simulasyon') }}">← Simülasyona dön</a></p>
+{% endblock %}

@@ -1,0 +1,147 @@
+{% extends "temel.html" %}
+{% block baslik %}Doğrulama{% endblock %}
+{% block icerik %}
+<h1>Modeli gerçeğe ayarlama</h1>
+<p class="aciklama">Simülasyon teoriyle başlar. Bu sayfada üç levha (R1, R2, RD) üretilip ölçülerek model ayarlanır ve sınanır.
+Ayardan sonra Simülasyon sekmesi ayarlı modeli kendiliğinden kullanır.</p>
+
+<div class="adimlar">
+  <a href="#kor" class="adim {{ 'tamam' if kayitlar }}"><b>1</b> Kör tahmin<small>5. hafta</small></a>
+  <a href="#olcumler" class="adim {{ 'tamam' if d.olcumler }}"><b>2</b> Ölçümler<small>8–10. hafta</small></a>
+  <a href="#kalibrasyon" class="adim {{ 'tamam' if d.kalibrasyon }}"><b>3</b> Kalibrasyon<small>11. hafta</small></a>
+</div>
+
+<!-- ================= 1. KÖR TAHMİN ================= -->
+<section class="kart" id="kor">
+  <h2>1 · Kör tahmin <span class="kucuk">— levhalar üretilmeden önce</span></h2>
+  <p class="kucuk">Tahmin üretimden önce kaydedilir ve kilitlenir; böylece ölçümle dürüstçe karşılaştırılabilir.
+    Her reçete için {{ K_degerleri|length }} K × 2 montaj = {{ K_degerleri|length * 2 }} kayıt. <strong>Geri alınamaz.</strong></p>
+  <table class="dar">
+    <thead><tr><th>Reçete</th><th>Rolü</th><th>Durum</th><th></th></tr></thead>
+    <tbody>
+    {% for s in kor_satirlari %}
+      <tr>
+        <td><strong>{{ s.ad }}</strong>{% if s.kayit_sayisi %} 🔒{% endif %}</td>
+        <td class="kucuk">{{ s.rol or '—' }}</td>
+        <td>{% if not s.gecerli %}<span class="rozet hata">Reçete geçersiz</span>
+            {% elif s.kayit_sayisi %}<span class="rozet basari">Kaydedildi</span>
+            {% else %}<span class="rozet uyari">Kaydedilmedi</span>{% endif %}</td>
+        <td>{% if not s.kayit_sayisi and s.gecerli %}
+          <form method="post" action="{{ url_for('kor_tahmin_kaydet', ad=s.ad) }}"
+                onsubmit="return confirm('{{ s.ad }} için kör tahmin kaydedilecek ve reçete kilitlenecek. Geri alınamaz. Devam?');">
+            <button type="submit" class="dugme kucuk-dugme">Kaydet</button></form>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  {% for k in kayitlar if k.hata %}
+    <div class="mesaj hata">⚠ {{ k.dosya.name }}: {{ k.hata }}. Kayıt değiştirilmiş veya bozulmuş olabilir.</div>
+  {% endfor %}
+
+  {% if eposta %}
+  <details>
+    <summary>Hocaya gönderilecek e-posta (parmak izleri)</summary>
+    <p class="kucuk">Metni kopyalayıp gönderin ve <code>veri/tahminler/</code> klasörünü git'e commit edin.</p>
+    <textarea class="eposta" readonly rows="12" onclick="this.select()">{{ eposta }}</textarea>
+  </details>
+  {% endif %}
+</section>
+
+<!-- ================= 2. ÖLÇÜMLER ================= -->
+<section class="kart" id="olcumler">
+  <h2>2 · Ölçümler <span class="kucuk">— empedans tüpü sonuçları</span></h2>
+  <p class="kucuk">Excel'den "CSV" olarak kaydedip yükleyin (Türkçe Excel biçimi de olur). Hatalı dosya yüklenmez; eski dosyanın yedeği alınır.</p>
+  <div class="iki-sutun">
+  {% for f in dosyalar %}
+    <div class="yukle-kutusu">
+      <strong>{{ f.ad }}</strong>
+      <span class="kucuk">{% if f.var %}{{ f.satir }} satır{% else %}dosya yok{% endif %} ·
+        <a href="{{ url_for('olcum_sablonu', tur=f.anahtar) }}">boş şablon</a></span>
+      <form method="post" action="{{ url_for('olcum_yukle') }}" enctype="multipart/form-data" class="yukle">
+        <input type="hidden" name="tur" value="{{ f.anahtar }}">
+        <input type="file" name="dosya" accept=".csv" required>
+        <button type="submit" class="dugme kucuk-dugme">Yükle</button>
+      </form>
+    </div>
+  {% endfor %}
+  </div>
+
+  {% for h in d.olcum_hatalari %}<div class="mesaj hata">{{ h }}</div>{% endfor %}
+
+  {% if d.olcumler %}
+  <table style="margin-top:1rem">
+    <thead><tr><th>Reçete</th><th>Montaj</th><th class="sayi">Numune</th><th class="sayi">Yoğunluk</th>
+      <th class="sayi">Kalınlık</th><th class="sayi">Ort. α</th><th>Hedef</th></tr></thead>
+    <tbody>
+    {% for (ad, k), oz in d.olcumler|dictsort %}
+      {% set hk = d.olculen_hedefler|selectattr(0, 'equalto', ad)|selectattr(1, 'equalto', k)|list %}
+      <tr>
+        <td>{{ ad }}</td><td>{{ 'duvara dayalı' if k == 1 else '30 mm boşluk' }}</td>
+        <td class="sayi">{{ oz.numune_sayisi }}</td>
+        <td class="sayi">{{ oz.olculen_yogunluk|tr(0) }} kg/m³</td>
+        <td class="sayi">{{ (oz.olculen_kalinlik * 1000)|tr(1) }} mm</td>
+        <td class="sayi">{% if hk %}{{ hk[0][2].ortalama|tr }}{% endif %}</td>
+        <td>{% if hk and k == 2 %}{{ '✅' if hk[0][2].ortalama_gecti else '❌' }}{% else %}<span class="kucuk">bilgi</span>{% endif %}</td>
+      </tr>
+      {% if oz.uyarilar %}<tr><td colspan="7" class="kucuk uyari-satiri">{{ oz.uyarilar|join(' · ') }}</td></tr>{% endif %}
+    {% endfor %}
+    </tbody>
+  </table>
+  <form method="get" action="{{ url_for('dogrulama') }}#olcumler" class="satir-form">
+    <label>Grafik: <select name="olcum" onchange="this.form.submit()">
+      {% for a in olculen_adlar %}<option value="{{ a }}" {{ 'selected' if a == secili }}>{{ a }}</option>{% endfor %}
+    </select></label>
+  </form>
+  {% if olcum_grafik %}<img class="grafik" src="{{ olcum_grafik }}" alt="Ölçülen ses yutma katsayıları">{% endif %}
+  {% endif %}
+</section>
+
+<!-- ================= 3. KALİBRASYON ================= -->
+<section class="kart" id="kalibrasyon">
+  <h2>3 · Kalibrasyon ve doğrulama</h2>
+  {% if not d.kalibrasyon %}
+    <p>{{ d.kalibrasyon_notu }}</p>
+  {% else %}
+    {% set kal = d.kalibrasyon %}
+    <p class="buyuk-sayi">Ayarlı K = <strong>{{ kal.K|binlik }}</strong> <span class="kucuk">(teorik başlangıç {{ K_baslangic|int }}) · R1 ve R2 ölçümlerinden</span></p>
+    {% for u in kal.uyarilar %}<div class="mesaj uyari">{{ u }}</div>{% endfor %}
+    {% if d.kalibrasyon_notu %}<div class="mesaj uyari">{{ d.kalibrasyon_notu }}</div>{% endif %}
+
+    <h3>Model RD'yi ne kadar doğru tahmin ediyor?</h3>
+    {% if not d.dogrulamalar %}
+      <p>{{ d.dogrulama_notu }}</p>
+    {% else %}
+      {% set dg = d.dogrulama %}
+      <table class="dar">
+        <thead><tr><th>Tahmin</th><th class="sayi">K</th><th class="sayi">Ort. fark (OMF)</th><th>Sonuç</th></tr></thead>
+        <tbody>
+        {% for K0, x in d.dogrulamalar.items() %}
+          <tr><td>Kör tahmin (ayarsız)</td><td class="sayi">{{ K0|int }}</td><td class="sayi">{{ x.kor_hata.omf|tr(3) }}</td><td>{{ x.kor_hata.degerlendirme }}</td></tr>
+        {% endfor %}
+          <tr class="vurgulu"><td>Ayarlı model</td><td class="sayi">{{ dg.ayarli_tahmin.K|binlik }}</td><td class="sayi">{{ dg.ayarli_hata.omf|tr(3) }}</td><td>{{ dg.ayarli_hata.degerlendirme }}</td></tr>
+          {% if dg.kosul2 %}
+          <tr><td>Ayarlı model · 30 mm boşluk</td><td class="sayi">{{ dg.ayarli_tahmin.K|binlik }}</td><td class="sayi">{{ dg.kosul2.hata.omf|tr(3) }}</td><td>{{ dg.kosul2.hata.degerlendirme }}</td></tr>
+          {% endif %}
+        </tbody>
+      </table>
+      <p class="kucuk">OMF: tahmin ile ölçüm arasındaki ortalama fark. &lt; 0,10 iyi, &lt; 0,20 kabul edilebilir. α düşükken hoşgörülüdür.</p>
+      <img class="grafik" src="{{ dog_grafik }}" alt="RD: ölçüm, kör tahmin ve ayarlı tahmin">
+      {% if k2_grafik %}<img class="grafik" src="{{ k2_grafik }}" alt="RD Koşul 2: ölçüm ve tahmin">{% endif %}
+    {% endif %}
+
+    <details>
+      <summary>K taraması (teknik ayrıntı)</summary>
+      <img class="grafik" src="{{ kal_grafik }}" alt="K taraması">
+      <table class="dar">
+        <thead><tr><th>Reçete</th><th class="sayi">OMF</th><th class="sayi">Yanlılık</th><th>En büyük fark</th></tr></thead>
+        <tbody>{% for ad, h in kal.recete_hatalari.items() %}
+          <tr><td>{{ ad }}</td><td class="sayi">{{ h.omf|tr(3) }}</td><td class="sayi">{{ h.yanlilik|tr(3) }}</td><td>{{ h.en_buyuk_fark|tr(3) }} @ {{ h.en_buyuk_fark_frekansi|int }} Hz</td></tr>
+        {% endfor %}</tbody>
+      </table>
+    </details>
+    <p class="kucuk"><a href="{{ url_for('grafik_indir', ad='dogrulama') }}">Doğrulama grafiğini indir</a> ·
+      <a href="{{ url_for('grafik_indir', ad='kalibrasyon') }}">K taraması grafiğini indir</a> (rapor için, yüksek çözünürlük)</p>
+  {% endif %}
+</section>
+{% endblock %}
