@@ -2,4 +2,5 @@ numpy
 scipy
 matplotlib
 flask
-pytestmarkdown
+pytest
+markdown
