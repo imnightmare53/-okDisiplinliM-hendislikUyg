@@ -112,3 +112,38 @@ def test_analiz_dugmesi_rapor_uretir(ortam):
     assert "Analiz tamamlandı" in sayfa and "Kalibrasyon ve sınama" in sayfa
     assert istemci.get("/literatur/dosya/sinama_M4.png").status_code == 200
     assert istemci.get("/literatur/dosya/senaryolar.csv").status_code == 200
+
+
+def test_kaydedilen_dosyada_kural_satirlari_kalir(ortam):
+    """Excel'de doğrudan dolduran da kuralları görsün; okuyucu bu satırları atlar."""
+    istemci, klasor = ortam
+    istemci.post("/literatur/kaydet", data=FORM)
+    numune_metni = (klasor / "numuneler.csv").read_text(encoding="utf-8-sig")
+    assert numune_metni.startswith("# Literatür numune kataloğu") and "0 yazılmaz" in numune_metni
+    assert (klasor / "alfa.csv").read_text(encoding="utf-8-sig").startswith("# Her (numune")
+    assert list(KT.katalog_oku(klasor / "numuneler.csv", klasor / "alfa.csv")) == ["LASH-1"]
+
+
+def test_bos_katalogla_analiz_calistirilmaz(ortam):
+    istemci, klasor = ortam
+    istemci.post("/literatur/kaydet", data=FORM)
+    istemci.post("/literatur/LASH-1/sil")
+    r = istemci.post("/literatur/analiz", follow_redirects=True)
+    assert "Katalog boş" in html(r) and "Analiz tamamlandı" not in html(r)
+
+
+def test_eski_analiz_ciktilari_temizlenir(ortam, tmp_path):
+    """Yeni analiz senaryo üretmezse eski senaryolar.csv indirilemez ve düğmesi görünmez."""
+    istemci, klasor = ortam
+    sentetik_katalog_yaz(klasor)
+    istemci.post("/literatur/analiz")
+    assert istemci.get("/literatur/dosya/senaryolar.csv").status_code == 200
+    # Yalnızca kalibrasyon numuneleri kalsın: model seçilemez, senaryo üretilmez.
+    katalog = KT.katalog_oku(klasor / "numuneler.csv", klasor / "alfa.csv")
+    for nid, n in katalog.items():
+        if n.rol != "kalibrasyon":
+            istemci.post(f"/literatur/{nid}/sil")
+    sayfa = html(istemci.post("/literatur/analiz", follow_redirects=True))
+    assert "Analiz tamamlandı" in sayfa and ">senaryolar.csv<" not in sayfa
+    assert istemci.get("/literatur/dosya/senaryolar.csv").status_code == 404
+    assert istemci.get("/literatur/dosya/sinama_M4.png").status_code == 404

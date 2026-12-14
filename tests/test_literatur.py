@@ -184,3 +184,14 @@ def test_excel_ile_kaydedilmis_dosya_okunur(tmp_path):
                     for s in satirlar]
         dosya.write_text('"# not; açıklama"\n' + "\n".join(satirlar) + "\n;;;;\n", encoding="utf-8-sig")
     assert len(KT.katalog_oku(n, a)) == len(KT.katalog_oku(*sentetik_katalog_yaz(tmp_path / "f", gurultu=0.0)))
+
+
+def test_kalibrasyon_kaynak_uyarisi(tmp_path):
+    n, a = sentetik_katalog_yaz(tmp_path / "k")
+    metin = R.calistir(n, a, tmp_path / "c", n_mc=40).read_text(encoding="utf-8")
+    assert "Kalibrasyon tek kaynaktan" in metin            # sentetik katalog tek kaynaklı
+    bos_n, bos_a = tmp_path / "bos_n.csv", tmp_path / "bos_a.csv"
+    bos_n.write_text(",".join(KT.NUMUNE_SUTUNLARI) + "\n", encoding="utf-8")
+    bos_a.write_text(",".join(KT.ALFA_SUTUNLARI) + "\n", encoding="utf-8")
+    metin = R.calistir(bos_n, bos_a, tmp_path / "c2", n_mc=40).read_text(encoding="utf-8")
+    assert "kalibrasyon numunesi yok" in metin and "tek kaynaktan" not in metin

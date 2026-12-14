@@ -56,6 +56,10 @@ def calistir(numune_dosyasi=KT.KATALOG_KLASORU / "numuneler.csv", alfa_dosyasi=K
     cikti = Path(cikti)
     cikti.mkdir(parents=True, exist_ok=True)
     katalog = KT.katalog_oku(Path(numune_dosyasi), Path(alfa_dosyasi))
+    # Katalog okunduktan sonra önceki çalıştırmanın çıktıları silinir: bu çalıştırma
+    # senaryo veya grafik üretmezse eski dosyalar yeni sonuç sanılmasın.
+    for eski in (cikti / "rapor.md", cikti / "senaryolar.csv", *cikti.glob("sinama_M*.png")):
+        eski.unlink(missing_ok=True)
     s = [f"# Literatür tabanlı akustik tahmin — analiz raporu",
          f"*Oluşturulma: {datetime.now():%d.%m.%Y %H:%M} · Sonuçlar ölçüm değil, literatür verisiyle "
          "kalibre edilmiş modellerden elde edilen mühendislik tahminleridir.*\n"]
@@ -69,7 +73,9 @@ def calistir(numune_dosyasi=KT.KATALOG_KLASORU / "numuneler.csv", alfa_dosyasi=K
         if ns:
             s.append(f"| {rol} | {len(ns)} | {', '.join(sorted({n.kaynak for n in ns}))} |")
     kal_kaynak = {n.kaynak for n in KT.role_gore(katalog, "kalibrasyon")}
-    if len(kal_kaynak) < 2:
+    if not kal_kaynak:
+        s.append("\n> ⚠ Katalogda kalibrasyon numunesi yok; modeller ayarlanamaz.")
+    elif len(kal_kaynak) == 1:
         s.append("\n> ⚠ Kalibrasyon tek kaynaktan; kaynaklar arası genelleme yalnızca dış sınamayla görülebilir.")
 
     # Aşama 2: uygulama testi

@@ -91,8 +91,28 @@ def _excel_sayi(deger: str) -> str:
     return deger.replace(".", ",") if re.fullmatch(r"-?\d+(\.\d+)?([eE]-?\d+)?", deger or "") else deger
 
 
+# Dosyanın başına yazılan kural satırları: dosyayı doğrudan Excel'de dolduran da görsün.
+# Okuyucu '#' ile başlayan satırları atlar. Excel bölmesin diye ';' kullanılmaz.
+ACIKLAMALAR = {
+    KT.NUMUNE_SUTUNLARI: (
+        "# Literatür numune kataloğu. Her numune bir satır. Kurallar: talas_akustik/literatur/katalog.py "
+        "ve docs/literatur_is_akisi.md",
+        "# gozeneklilik 0-1 (% değil). *_yontem: olculen | dolayli | uydurulan | yok. grup: A|B|C. "
+        "rol: kalibrasyon|ic_sinama_1|ic_sinama_2|dis_sinama|destek",
+        "# yapi: gevsek|bagli|preslenmis. olcum_turu yalnızca 'dik'. veri_kaynagi: tablo|grafik. "
+        "Eksik değer BOŞ bırakılır, 0 yazılmaz.",
+    ),
+    KT.ALFA_SUTUNLARI: (
+        "# Her (numune, eğri, frekans) bir satır. egri: olcum (ölçülen α) | model_jca "
+        "(makaledeki JCA model eğrisi, kod testi için)",
+    ),
+}
+
+
 def ham_yaz(dosya: Path, sutunlar: tuple, satirlar: list[dict]) -> None:
     with open(dosya, "w", encoding="utf-8-sig", newline="") as f:
+        for satir in ACIKLAMALAR.get(sutunlar, ()):
+            f.write(satir + "\r\n")
         w = csv.DictWriter(f, fieldnames=sutunlar, delimiter=";", extrasaction="ignore")
         w.writeheader()
         for s in satirlar:
@@ -247,6 +267,10 @@ def kaydet(app):
     @app.post("/literatur/analiz")
     def literatur_analiz():
         n, a = yollar()
+        katalog, _ = katalog_durumu()
+        if katalog is not None and not katalog:
+            flash("Katalog boş: analiz için önce numune girin.", "hata")
+            return redirect(url_for("literatur"))
         try:
             LR.calistir(n, a, app.config["LITERATUR_CIKTI"], app.config["MALIYET_DOSYASI"])
         except (KT.KatalogHatasi, ValueError, FileNotFoundError) as e:
@@ -264,7 +288,9 @@ def kaydet(app):
         metin = yol.read_text(encoding="utf-8")
         metin = re.sub(r"!\[(.*?)\]\((sinama_M\d\.png)\)",
                        lambda m: f"![{m.group(1)}]({url_for('literatur_dosya', ad=m.group(2))})", metin)
-        return render_template("literatur_rapor.html", rapor_html=md.markdown(metin, extensions=["tables"]))
+        senaryo_var = (Path(app.config["LITERATUR_CIKTI"]) / "senaryolar.csv").exists()
+        return render_template("literatur_rapor.html", rapor_html=md.markdown(metin, extensions=["tables"]),
+                               senaryo_var=senaryo_var)
 
     @app.get("/literatur/dosya/<ad>")
     def literatur_dosya(ad):
