@@ -9,7 +9,7 @@ Sekmeler (aracın üç işlevi):
                     ayarlanmış modelle α eğrisi, hata payı, hedef ve maliyet olasılığı;
                     hammadde partisine göre tartım listesi.
   Literatür verisi: katalog girişi ve analiz (arayuz/literatur_web.py) → veri/model.json.
-  Teknik föy      : seçilen panelin farklı montajlarda beklenen α değerleri.
+  Teknik föy      : seçilen panelin farklı montajlarda beklenen α değerleri (yazdırılabilir).
   Rapor           : son literatür analizinin raporu.
 
 Model: veri/model.json (analizde seçilen model). Dosya yoksa kuramsal M3
@@ -43,7 +43,7 @@ matplotlib.use("Agg")   # sunucuda pencere açılmaz; grafikler bellekte PNG ola
 import markdown as md  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
-from flask import Flask, flash, redirect, render_template, request, url_for  # noqa: E402
+from flask import Flask, Response, flash, redirect, render_template, request, url_for  # noqa: E402
 
 from talas_akustik import sabitler  # noqa: E402
 from talas_akustik.akustik.miki import miki_gecerli_mi  # noqa: E402
@@ -61,13 +61,16 @@ from talas_akustik.tartim import recete_tartimi  # noqa: E402
 
 KLASOR = Path(__file__).resolve().parent
 
-MENU = [("simulasyon", "Simülasyon"), ("literatur", "Literatür verisi"), ("rapor", "Rapor")]
+MENU = [("simulasyon", "Simülasyon"), ("literatur", "Literatür verisi"), ("teknik_foy", "Teknik föy"), ("rapor", "Rapor")]
 
 KURAMSAL_UYARI = ("Model henüz literatür verisiyle ayarlanmadı; sonuçlar yalnızca kuramsaldır. "
                   "Literatür verisi sekmesinden analizi çalıştırın.")
 ESKI_MODEL_UYARISI = "Katalog son analizden sonra değişti; analizi yeniden çalıştırın."
 
 N_DENEME = 300          # Monte Carlo deneme sayısı (sayfa başına)
+FOY_MONTAJLARI_MM = (0, 30, 50, 100)     # teknik föydeki arka hava boşlukları
+FOY_NOTU = ("Bu değerler ölçüm değil, literatür verisiyle kalibre edilmiş modellerden elde edilen "
+            "mühendislik tahminleridir. Dik gelişli ses yutma katsayısıdır; NRC değildir.")
 
 # Simülasyon formu: (form adı, etiket, birim, varsayılan, ipucu). Sık değişenler önce.
 # İpuçları kısa tutulur: girdinin ses yutmaya (α) etkisi, değer girilirken görünsün.
@@ -344,6 +347,8 @@ def create_app(ayarlar: dict | None = None) -> Flask:
             gelismis_alanlar=GELISMIS_ALANLAR, baglayicilar=baglayicilari_yukle(), receteler=f["receteler"],
             yuklenen=f["yuklenen"], modeller=secenekler, model=model, model_uyarilari=model_uyarilari,
             sonuc=sonuc, hatalar=hatalar, uyarilar=uyarilar,
+            foy_adresi=url_for("teknik_foy", **{k: v for k, v in degerler.items() if k not in ("model", "K")},
+                               **({"recete": f["yuklenen"]} if f["yuklenen"] else {})),
             gelismis_acik=bool(degerler["K"].strip()) or bool(degerler["model"]) or any(
                 degerler[a] != v for a, _, _, v, _ in GELISMIS_ALANLAR if a != "K"),
             tarih=datetime.now().strftime("%d.%m.%Y"),
@@ -383,6 +388,62 @@ def create_app(ayarlar: dict | None = None) -> Flask:
         except recete_deposu.ReceteDepoHatasi as e:
             flash(str(e), "hata")
         return redirect(url_for("simulasyon"))
+
+    # ================= TEKNİK FÖY =================
+    def teknik_foy_verisi():
+        """Tek reçete için ürün bilgi sayfasının içeriği (HTML ve Markdown aynı veriden)."""
+        f = form_oku(request.args)
+        model, model_uyarilari = model_ve_uyarilar()
+        veri = {"f": f, "model": model, "model_uyarilari": model_uyarilari, "montajlar": [],
+                "bantlar": [int(b) for b in sabitler.DEGERLENDIRME_BANTLARI],
+                "tarih": datetime.now().strftime("%d.%m.%Y"), "foy_notu": FOY_NOTU}
+        hata_payi, kaynak = model.hata_payi
+        if hata_payi is None:
+            veri["hata_payi"] = "Tahmin hata payı: bilinmiyor (model henüz literatür verisiyle ayarlanmadı)."
+        elif kaynak == "dış sınama":
+            veri["hata_payi"] = f"Tahmin hata payı: ±{tr(hata_payi)} (dış sınama MAE)."
+        else:
+            veri["hata_payi"] = (f"Tahmin hata payı: ±{tr(hata_payi)} (iç sınama MAE; "
+                                 "dış sınama yok; hata payı iç sınamadan).")
+        if f["hatalar"]:
+            return veri
+        recete, mg = f["recete"], maliyet_girdileri()
+        bantlar = np.array(sabitler.DEGERLENDIRME_BANTLARI, dtype=float)
+        seriler = []
+        try:
+            for D in FOY_MONTAJLARI_MM:
+                h = H.hedef_tahmini(panel(recete, hava_boslugu=birimler.mm_den_m(D)), model, n=N_DENEME,
+                                    maliyet_girdileri=mg, frekanslar=bantlar)
+                veri["montajlar"].append({"ad": montaj_adi(D), "D": D, "h": h, "resmi": resmi_montaj_mi(D / 1000)})
+                seriler.append(Seri(montaj_adi(D), h.frekanslar, h.alfa_medyan))
+        except (ValueError, KeyError) as e:
+            f["hatalar"].append(f"Hesaplanamadı: {e}")
+            return veri
+        veri["grafik"] = sekil_svg(ses_yutma_grafigi(seriler, "Montaja göre beklenen ses yutma (medyan)"))
+        m2 = recete_tartimi(recete, en=1.0, boy=1.0)
+        veri["m2"] = {"kuru_talas": m2.kuru_talas, "kuru_baglayici": m2.kuru_baglayici,
+                      "talas": m2.tartilacak_talas, "cozelti": m2.tartilacak_cozelti}
+        veri["maliyet"] = veri["montajlar"][1]["h"].maliyet_p5_p50_p95       # maliyet montajdan bağımsız
+        return veri
+
+    def foy_adresi_parametreleri():
+        """Teknik föy her zaman model.json'daki modelle hesaplanır; elle model/K taşınmaz."""
+        return {k: v for k, v in request.args.items() if k not in ("model", "K", "hesapla")}
+
+    @app.get("/teknik-foy")
+    def teknik_foy():
+        veri = teknik_foy_verisi()
+        return render_template("teknik_foy.html", **veri, md_adresi=url_for("teknik_foy_md", **foy_adresi_parametreleri())), \
+            (400 if veri["f"]["hatalar"] else 200)
+
+    @app.get("/teknik-foy.md")
+    def teknik_foy_md():
+        veri = teknik_foy_verisi()
+        if veri["f"]["hatalar"]:
+            return Response("; ".join(veri["f"]["hatalar"]), status=400, mimetype="text/plain; charset=utf-8")
+        ad = veri["f"]["yuklenen"] or "panel"
+        return Response(render_template("teknik_foy.md", **veri), mimetype="text/markdown; charset=utf-8",
+                        headers={"Content-Disposition": f"attachment; filename=teknik_foy_{ad}.md"})
 
     # ================= RAPOR =================
     @app.get("/rapor")

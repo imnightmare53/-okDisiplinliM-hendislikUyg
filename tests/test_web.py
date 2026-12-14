@@ -4,6 +4,7 @@ Her test kendi geçici reçete dosyası ve literatür klasörleriyle çalışır
 gerçek veri/ klasörüne dokunulmaz.
 """
 
+import dataclasses
 import json
 import os
 import re
@@ -12,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from talas_akustik.arayuz.web import ESKI_MODEL_UYARISI, KURAMSAL_UYARI, create_app, insan_dili
+from talas_akustik.arayuz.web import ESKI_MODEL_UYARISI, FOY_NOTU, KURAMSAL_UYARI, create_app, insan_dili
 from talas_akustik.girdiler import recete_deposu
 from talas_akustik.literatur import analiz as A
 from talas_akustik.literatur import hedef as H
@@ -58,13 +59,12 @@ def metin(r):
 
 # ================= Menü =================
 
-def test_sekmeler_acilir(ortam):
+def test_dort_sekme_sirayla(ortam):
     istemci, *_ = ortam
-    for adres in ("/", "/literatur", "/rapor"):
+    for adres in ("/", "/literatur", "/teknik-foy", "/rapor"):
         assert istemci.get(adres).status_code == 200, adres
-    menu = html(istemci.get("/"))
-    for ad in ("Simülasyon", "Literatür verisi", "Rapor"):
-        assert ad in menu
+    nav = re.search(r"<nav>(.*?)</nav>", html(istemci.get("/")), re.S).group(1)
+    assert re.findall(r">([^<]+)</a>", nav) == ["Simülasyon", "Literatür verisi", "Teknik föy", "Rapor"]
 
 
 # ================= Simülasyon =================
@@ -295,3 +295,72 @@ def test_bilinmeyen_model_hata(ortam):
     istemci, *_ = ortam
     r = istemci.get("/", query_string={**R1_FORM, "model": "yok"})
     assert r.status_code == 400 and "Model:" in html(r)
+
+
+# ================= Teknik föy =================
+
+def test_teknik_foy_dort_montaj_ve_not(ortam):
+    istemci, *_ = ortam
+    r = istemci.get("/teknik-foy?recete=S1")
+    sayfa = metin(r)
+    assert r.status_code == 200 and "teknik föy · S1" in sayfa
+    for montaj in ("duvara dayalı", "30 mm boşluk (hedef montajı)", "50 mm boşluk", "100 mm boşluk"):
+        assert montaj in sayfa
+    assert html(r).count("<tr class=") == 4 and "data:image/svg+xml;base64," in html(r)
+    assert "Yoğunluk (tam kuru) 320 kg/m³" in sayfa and "Kuru talaş 5,33 kg" in sayfa
+    assert re.search(r"m² maliyeti, medyan \(P5–P95\) [\d.]+ TL", sayfa)
+    assert FOY_NOTU in sayfa and KURAMSAL_UYARI in sayfa
+    assert "Tahmin hata payı: bilinmiyor" in sayfa
+
+
+def test_teknik_foy_dis_sinama_hata_payi(ortam, ayarli_model):
+    istemci, _, klasor = ortam
+    ayarli_model.json_yaz(klasor / "model.json")
+    sayfa = metin(istemci.get("/teknik-foy?recete=S1"))
+    pay = f"{ayarli_model.dis_mae:.2f}".replace(".", ",")
+    assert f"Tahmin hata payı: ±{pay} (dış sınama MAE)." in sayfa
+    assert "Model M4" in sayfa and "Katalogdaki numune sayısı 36" in sayfa and KURAMSAL_UYARI not in sayfa
+
+
+def test_teknik_foy_dis_sinama_yoksa_ic_sinamadan(ortam, ayarli_model):
+    istemci, _, klasor = ortam
+    dataclasses.replace(ayarli_model, dis_mae=None).json_yaz(klasor / "model.json")
+    sayfa = metin(istemci.get("/teknik-foy?recete=S1"))
+    pay = f"{ayarli_model.ic_mae:.2f}".replace(".", ",")
+    assert f"Tahmin hata payı: ±{pay} (iç sınama MAE; dış sınama yok; hata payı iç sınamadan)." in sayfa
+    assert "Dış sınama MAE dış sınama yok" in sayfa
+
+
+def test_teknik_foy_katalog_degisince_uyari(ortam, ayarli_model):
+    istemci, _, klasor = ortam
+    model = ayarli_model.json_yaz(klasor / "model.json")
+    n, a = sentetik_katalog_yaz(klasor / "lit")
+    os.utime(a, (model.stat().st_mtime + 10,) * 2)
+    assert ESKI_MODEL_UYARISI in metin(istemci.get("/teknik-foy?recete=S1"))
+
+
+def test_teknik_foy_markdown_indirilir(ortam):
+    istemci, *_ = ortam
+    r = istemci.get("/teknik-foy.md?recete=S2")
+    assert r.status_code == 200 and "attachment; filename=teknik_foy_S2.md" in r.headers["Content-Disposition"]
+    md = html(r)
+    assert md.startswith("# Talaş akustik panel · teknik föy · S2")
+    for montaj in ("| duvara dayalı |", "| 30 mm boşluk (hedef montajı) |", "| 50 mm boşluk |", "| 100 mm boşluk |"):
+        assert montaj in md
+    assert FOY_NOTU in md and "| 240 kg/m³ |" in md
+
+
+def test_simulasyondan_teknik_foy_ayni_recete(ortam):
+    istemci, *_ = ortam
+    sayfa = html(istemci.get("/", query_string={**R1_FORM, "kalinlik": "30", "model": "M1", "K": "900"}))
+    adres = re.search(r'href="(/teknik-foy\?[^"]+)"', sayfa).group(1).replace("&amp;", "&")
+    assert "kalinlik=30" in adres and "K=" not in adres and "model=" not in adres
+    foy = metin(istemci.get(adres))
+    assert "Kalınlık 30 mm" in foy and "Model M3" in foy        # föy her zaman varsayılan modelle
+
+
+def test_teknik_foy_gecersiz_girdi(ortam):
+    istemci, *_ = ortam
+    r = istemci.get("/teknik-foy", query_string={**R1_FORM, "yogunluk": "abc"})
+    assert r.status_code == 400 and "bir sayı değil" in html(r)
+    assert istemci.get("/teknik-foy.md", query_string={**R1_FORM, "yogunluk": "abc"}).status_code == 400
