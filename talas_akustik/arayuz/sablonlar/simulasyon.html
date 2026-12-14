@@ -4,11 +4,14 @@
 <!-- Kayıtlı reçete seçimi için ayrı form (ana formun içine form konamaz; select "form" özniteliğiyle buna bağlı) -->
 <form id="recete-formu" method="get" action="{{ url_for('simulasyon') }}"></form>
 
+{% for u in model_uyarilari %}<div class="mesaj uyari yazdirma"><strong>{{ u }}</strong></div>{% endfor %}
+
 <div class="simulasyon">
 
   <!-- ===== SOL: GİRDİLER ===== -->
   <form method="get" class="girdiler yazdirma" id="girdi-formu">
     <input type="hidden" name="hesapla" value="1">
+    <input type="hidden" name="ref_tane" value="{{ degerler.ref_tane }}">
 
     {% if receteler %}
     <div class="recete-sec">
@@ -38,15 +41,26 @@
     </label>
     {% endfor %}
 
+    <fieldset class="parti">
+      <legend>Parti (her hammadde partisinde yeniden ölçün)</legend>
+      {% for ad, etiket, birim, _, ipucu in parti_alanlari %}
+      <label><span>{{ etiket }} <span class="birim">({{ birim }})</span></span>
+        <input name="{{ ad }}" value="{{ degerler[ad] }}" inputmode="decimal">
+        {% if ipucu %}<small>{{ ipucu }}</small>{% endif %}
+      </label>
+      {% endfor %}
+    </fieldset>
+
     <details {{ 'open' if gelismis_acik }}>
       <summary>Gelişmiş ayarlar</summary>
       <label><span>Akustik model</span>
         <select name="model">
+          <option value="">{{ model.kod }} · {{ 'kuramsal' if model.kuramsal else 'analizde seçilen' }} (varsayılan)</option>
           {% for anahtar, ad in modeller.items() %}
             <option value="{{ anahtar }}" {{ 'selected' if degerler.model == anahtar }}>{{ ad }}</option>
           {% endfor %}
         </select>
-        <small>Miki: rapordaki model · JCA: tanecikli yapı için fizik tabanlı</small>
+        <small>Elle değiştirilirse model hatası payı eklenmez</small>
       </label>
       {% for ad, etiket, birim, _, ipucu in gelismis_alanlar %}
       <label><span>{{ etiket }}{% if birim %} <span class="birim">({{ birim }})</span>{% endif %}</span>
@@ -67,33 +81,40 @@
     {% endif %}
 
     {% if sonuc %}
-      {% set t = sonuc.tahmin %}{% set hk = sonuc.hedef %}
+      {% set h = sonuc.hedef %}{% set a = h.ort_p5_p50_p95_toplam %}{% set m = sonuc.model %}
 
       <!-- 1. Hedef karşılandı mı? -->
-      <div class="hedef-kutusu {{ ('basari' if hk.ortalama_gecti else 'hata') if hk.resmi_kosul else 'notr' }} yazdirma">
+      <div class="hedef-kutusu {{ ('basari' if sonuc.gecti else 'hata') if sonuc.resmi else 'notr' }} yazdirma">
         <div class="hedef-baslik">
-          {% if hk.ortalama_gecti %}Hedef karşılanıyor{% else %}Hedef karşılanmıyor{% endif %}
-          <span class="hedef-deger">ortalama α = {{ hk.ortalama|tr }}</span>
+          {% if sonuc.gecti %}Hedef karşılanıyor{% else %}Hedef karşılanmıyor{% endif %}
         </div>
+        <div class="hedef-deger">ortalama α = {{ a[1]|tr }} ({{ a[0]|tr }}–{{ a[2]|tr }}); hedefi tutma olasılığı {{ h.p_akustik|yuzde }}</div>
+        {% if h.maliyet_p5_p50_p95 %}{% set c = h.maliyet_p5_p50_p95 %}
+        <div class="hedef-deger">m² maliyeti {{ c[1]|binlik }} TL ({{ c[0]|binlik }}–{{ c[2]|binlik }});
+          ≤ {{ sonuc.maliyet_hedefi|binlik }} TL/m² olasılığı {{ h.p_maliyet|yuzde }}; ses ve maliyet hedefini birlikte sağlama olasılığı {{ h.p_birlikte|yuzde }}</div>
+        {% endif %}
         <div class="kucuk">
           Hedef: 500–2000 Hz ortalama α ≥ 0,50 · {{ sonuc.montaj }}
-          {% if not hk.resmi_kosul %}· resmî hedef 30 mm boşluk için tanımlı, bu sonuç bilgi amaçlı{% endif %}
-          {% if hk.ortalama_gecti and not hk.tum_bantlar_gecti %}· hedefin altındaki bantlar: {{ hk.gecemeyen_bantlar|map('int')|join(', ') }} Hz{% endif %}
+          {% if not sonuc.resmi %}· resmî hedef 30 mm boşluk için tanımlı, bu sonuç bilgi amaçlı{% endif %}
+          {% if sonuc.gecti and not sonuc.bantlar.tum_bantlar_gecti %}· medyanı hedefin altında kalan bantlar: {{ sonuc.bantlar.gecemeyen_bantlar|map('int')|join(', ') }} Hz{% endif %}
         </div>
       </div>
 
-      {% if K_kaynagi == "teorik" %}
-      <div class="mesaj uyari yazdirma"><strong>Sonuçlar yalnızca kuramsal</strong> (K = {{ K|int }}).</div>
-      {% endif %}
       {% for u in uyarilar %}<div class="mesaj uyari yazdirma">{{ u|insan_dili }}</div>{% endfor %}
 
       <!-- 2. Ses yutma grafiği -->
       <img class="grafik yazdirma" src="{{ sonuc.grafik }}" alt="Ses yutma katsayısının frekansa göre tahmini">
-      <p class="kucuk yazdirma">{{ t.model_adi }} · K = {{ K|binlik }} ({{ K_kaynagi }}) · σ = {{ t.sigma|binlik }} Pa·s/m² · gözeneklilik {{ t.gozenek.gozeneklilik|tr(3) }} ·
-        model {{ t.gecerli_bant_sayisi }}/{{ t.frekanslar|length }} bantta geçerlilik aralığında</p>
-      {% if sonuc.belirsizlik %}
-      <p class="kucuk yazdirma">Gölgeli bant: yoğunluk ±%10, kalınlık ±%5 ve tane boyutu 1–2 mm oynadığında (K sabit).
-        {{ sonuc.belirsizlik.ozet() }}.</p>
+      <p class="kucuk yazdirma">Model: {{ m.kod }} · {{ m.ad }}
+        {% if m.kuramsal %}(kuramsal){% elif m.loso %}(analiz {{ m.tarih[:10] }}, {{ m.numune_sayisi }} numune){% else %}(elle ayarlandı){% endif %}
+        · K = {{ m.params.K|binlik }}{% if 'rho_p' in m.params and m.kod != 'M1' %} · ρ_p = {{ m.params.rho_p|binlik }} kg/m³{% endif %}
+        · nominal panel: φ = {{ sonuc.phi|tr(3) }}, σ = {{ sonuc.sigma|binlik }} Pa·s/m²</p>
+      <p class="kucuk yazdirma">Çizgi: medyan. Gölgeli bant (%5–95): model parametrelerinin belirsizliği ve üretim toleransları
+        (yoğunluk ±%10, kalınlık ±%5, tane boyutu ±%33). Ortalama α aralığı ayrıca model hatasını içerir
+        (kaynak: {{ h.model_hatasi_kaynagi }}).</p>
+
+      {% if sonuc.parti_farki %}{% set p = sonuc.parti_farki %}
+      <div class="mesaj bilgi yazdirma">Bu parti: tane boyutu {{ p.tane_mm|sayi }} mm (reçetede {{ p.ref_tane_mm|sayi }} mm) →
+        beklenen ortalama α {{ p.ref_ort|tr }} → {{ a[1]|tr }} ({{ '+' if p.fark >= 0 }}{{ p.fark|tr }}).</div>
       {% endif %}
 
       <details class="yardim yazdirma">
@@ -110,11 +131,12 @@
             <tr><td>Hava boşluğu ↑</td><td>Artar, özellikle kalın seslerde (az malzemeyle daha çok yutma)</td></tr>
             <tr><td>Yoğunluk</td><td>Çok düşük de çok yüksek de kötü; arada en iyi bir değer var</td></tr>
             <tr><td>Tane boyutu ↓</td><td>Kanallar daralır, hava zor geçer (σ artar)</td></tr>
-            <tr><td>Bağlayıcı oranı</td><td>Modelde etkisi az; gerçekte gözenekleri tıkayıp α'yı düşürebilir (ölçüm gösterecek)</td></tr>
+            <tr><td>Bağlayıcı oranı</td><td>Modelde etkisi az; gerçekte gözenekleri tıkayıp α'yı düşürebilir</td></tr>
             <tr><td>Levha eni ve boyu</td><td>Etkisiz; yalnızca tartım miktarını değiştirir</td></tr>
           </tbody>
         </table>
-        <p class="kucuk">İçi boş noktalar: modelin güvenilir olduğu aralığın dışında kalan tahminler. Sonuçlar dik gelişli α'dır (empedans tüpü), NRC değildir.</p>
+        <p class="kucuk">Değerler ölçüm değil, literatür verisiyle kalibre edilmiş modellerden elde edilen mühendislik tahminleridir.
+          İçi boş noktalar: Miki modelinin güvenilir olduğu aralığın dışı. Sonuçlar dik gelişli α'dır, NRC değildir.</p>
       </details>
 
       <!-- 3. Tartım listesi -->
@@ -124,6 +146,7 @@
           <button class="dugme ikincil yazdirma" onclick="window.print()">Yazdır</button>
         </div>
         {% set L = sonuc.liste %}
+        <p class="kucuk">Parti: talaş nemi %{{ sonuc.nem|sayi }} · tane boyutu {{ sonuc.tane|sayi }} mm</p>
         <table class="tartim">
           <tbody>
             <tr class="ana"><td>Talaş (nemli)</td><td class="sayi">{{ L.tartilacak_talas_g|tr }} g</td><td class="isaret">☐</td></tr>

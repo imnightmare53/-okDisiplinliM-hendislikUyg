@@ -87,7 +87,7 @@ def ses_yutma_grafigi(seriler: list[Seri], baslik: str = "Ses yutma eğrisi", do
 
         if seri.bant_alt is not None and seri.bant_ust is not None:
             ax.fill_between(f, seri.bant_alt, seri.bant_ust, color=renk, alpha=0.15, linewidth=0, zorder=2,
-                            label="Üretim toleransı bandı (%5–95)")
+                            label="Belirsizlik bandı (%5–95)")
 
         cizgi = "--" if seri.olcum_mu else "-"
         ax.plot(f, a, cizgi, color=renk, linewidth=1.75, zorder=3, label=seri.ad)

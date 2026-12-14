@@ -5,13 +5,19 @@ gerçek veri/ klasörüne dokunulmaz.
 """
 
 import json
+import os
+import re
 import shutil
 from pathlib import Path
 
 import pytest
 
-from talas_akustik.arayuz.web import create_app, insan_dili
+from talas_akustik.arayuz.web import ESKI_MODEL_UYARISI, KURAMSAL_UYARI, create_app, insan_dili
 from talas_akustik.girdiler import recete_deposu
+from talas_akustik.literatur import analiz as A
+from talas_akustik.literatur import hedef as H
+from talas_akustik.literatur import katalog as KT
+from tests.sentetik_literatur import sentetik_katalog_yaz
 
 GERCEK_RECETELER = Path(__file__).resolve().parents[1] / "veri" / "receteler.json"
 
@@ -30,12 +36,24 @@ def ortam(tmp_path):
     return app.test_client(), recete_dosyasi, tmp_path
 
 
+@pytest.fixture(scope="module")
+def ayarli_model(tmp_path_factory):
+    """Sentetik katalogla analizde seçilen model (M4)."""
+    n, a = sentetik_katalog_yaz(tmp_path_factory.mktemp("analiz"))
+    return H.KayitliModel.secimden(A.tum_modelleri_calistir(KT.katalog_oku(n, a)), numune_sayisi=36)
+
+
 def receteler(dosya):
     return recete_deposu.ham_receteler(dosya)
 
 
 def html(r):
     return r.get_data(as_text=True)
+
+
+def metin(r):
+    """Etiketleri atılmış, boşlukları tekleştirilmiş sayfa metni."""
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html(r)))
 
 
 # ================= Menü =================
@@ -58,15 +76,65 @@ def test_simulasyon_varsayilan_hemen_hesaplar(ortam):
     assert "Tartım listesi" in sayfa and "624,00 g" in sayfa and "240,00 g" in sayfa   # Rapor §4.3
 
 
-def test_simulasyon_tek_ekranda_akustik_ve_tartim(ortam):
+def test_model_json_yokken_kuramsal_model_ve_uyari(ortam):
     istemci, *_ = ortam
-    sayfa = html(istemci.get("/", query_string=R1_FORM))
-    assert "Hedef karşılan" in sayfa                       # hedef kutusu
-    assert "data:image/svg+xml;base64," in sayfa                # grafik
-    assert "624,00 g" in sayfa and "240,00 g" in sayfa      # tartım
-    assert "σ = 248 Pa·s/m²" in sayfa                       # adım 4 elle hesap
-    assert "0,738" in sayfa                                 # adım 2 elle hesap
-    assert "Sonuçlar yalnızca kuramsal" in sayfa            # model ayarlanmadı
+    r = istemci.get("/", query_string=R1_FORM)
+    sayfa = metin(r)
+    assert r.status_code == 200 and KURAMSAL_UYARI in sayfa
+    assert "Model: M3" in sayfa and "(kuramsal)" in sayfa and "K = 180" in sayfa and "ρ_p = 500" in sayfa
+    assert re.search(r"ortalama α = 0,\d\d \(0,\d\d–0,\d\d\); hedefi tutma olasılığı %\d+", sayfa)
+    assert "data:image/svg+xml;base64," in html(r) and "Gölgeli bant (%5–95)" in sayfa
+    assert "624,00 g" in sayfa and "240,00 g" in sayfa      # tartım (Rapor §4.3)
+
+
+def test_maliyet_ve_birlikte_saglama_olasiligi(ortam):
+    istemci, *_ = ortam
+    sayfa = metin(istemci.get("/", query_string=R1_FORM))
+    assert re.search(r"m² maliyeti [\d.]+ TL \([\d.]+–[\d.]+\); ≤ 600 TL/m² olasılığı %\d+; "
+                     r"ses ve maliyet hedefini birlikte sağlama olasılığı %\d+", sayfa)
+
+
+def test_analizden_sonra_ayarli_model_ve_belirsizlik_bandi(ortam, ayarli_model):
+    istemci, _, klasor = ortam
+    ayarli_model.json_yaz(klasor / "model.json")
+    sayfa = metin(istemci.get("/", query_string=R1_FORM))
+    assert KURAMSAL_UYARI not in sayfa and ESKI_MODEL_UYARISI not in sayfa
+    assert "Model: M4" in sayfa and "36 numune" in sayfa and "dış sınama" in sayfa
+    assert "Gölgeli bant (%5–95)" in sayfa and "Belirsizlik bandı" not in sayfa  # gösterge SVG içinde
+
+
+def test_katalog_modelden_yeniyse_uyari(ortam, ayarli_model):
+    istemci, _, klasor = ortam
+    model = ayarli_model.json_yaz(klasor / "model.json")
+    n, a = sentetik_katalog_yaz(klasor / "lit")
+    zaman = model.stat().st_mtime + 10
+    os.utime(n, (zaman, zaman))
+    assert ESKI_MODEL_UYARISI in metin(istemci.get("/", query_string=R1_FORM))
+    os.utime(n, (zaman - 20, zaman - 20)), os.utime(a, (zaman - 20, zaman - 20))
+    assert ESKI_MODEL_UYARISI not in metin(istemci.get("/", query_string=R1_FORM))
+
+
+def test_parti_nemi_tartimi_degistirir_alfayi_degistirmez(ortam):
+    istemci, *_ = ortam
+    nem4 = metin(istemci.get("/", query_string=R1_FORM))
+    nem8 = metin(istemci.get("/", query_string={**R1_FORM, "nem": "8"}))
+    assert "624,00 g" in nem4 and "648,00 g" in nem8          # 600 g kuru talaş × 1,08
+    assert "Parti: talaş nemi %8" in nem8
+    al = lambda s: s.split("ortalama α = ")[1][:20]          # noqa: E731
+    assert al(nem4) == al(nem8)
+
+
+def test_parti_tane_boyutu_alfa_farkini_gosterir(ortam):
+    istemci, *_ = ortam
+    assert "Bu parti" not in metin(istemci.get("/", query_string=R1_FORM))
+    sayfa = metin(istemci.get("/", query_string={**R1_FORM, "tane": "1", "ref_tane": "1,5"}))
+    assert re.search(r"Bu parti: tane boyutu 1 mm \(reçetede 1,5 mm\) → beklenen ortalama α 0,\d\d → 0,\d\d", sayfa)
+
+
+def test_kayitli_recete_partiyle_karsilastirilir(ortam):
+    istemci, *_ = ortam
+    sayfa = html(istemci.get("/?recete=S1"))
+    assert 'name="ref_tane" value="1.5"' in sayfa
 
 
 def test_levha_olcusu_akustigi_degil_tartimi_degistirir(ortam):
@@ -92,11 +160,16 @@ def test_duvara_dayali_sonuc_bilgi_amacli(ortam):
     assert "bilgi amaçlı" in sayfa and "hedef-kutusu notr" in sayfa
 
 
-def test_elle_K(ortam):
-    istemci, *_ = ortam
-    sayfa = html(istemci.get("/", query_string={**R1_FORM, "K": "5000"}))
-    assert "K = 5.000 (elle girildi)" in sayfa
-    assert "ortalama α = 0,59" in sayfa and "Hedef karşılanıyor" in sayfa      # defter 6.1
+def test_elle_K_ve_model(ortam, ayarli_model):
+    istemci, _, klasor = ortam
+    sayfa = metin(istemci.get("/", query_string={**R1_FORM, "K": "5000"}))
+    assert "(elle ayarlandı) · K = 5.000" in sayfa
+    ayarli_model.json_yaz(klasor / "model.json")
+    sayfa = metin(istemci.get("/", query_string={**R1_FORM, "model": "M1"}))
+    # Başka model seçilince ayarlı K o modele ait olmadığından kuramsal K kullanılır
+    assert "Model: M1" in sayfa and "(elle ayarlandı) · K = 180" in sayfa
+    varsayilan = metin(istemci.get("/", query_string=R1_FORM))
+    assert "Model: M4" in varsayilan                       # varsayılan her zaman model.json
 
 
 @pytest.mark.parametrize("degisiklik, mesaj", [
@@ -205,10 +278,17 @@ def test_gercek_recete_dosyasi_gecerli():
         assert "simülasyon senaryosu" in veri[ad]["aciklama"].lower()
 
 
-def test_jca_modeli_ve_belirsizlik_bandi(ortam):
+def test_m1_kuramsal_degerleri_elle_hesapla_uyusur(ortam):
+    """M1 (Miki, toplam φ), K = 180: adım 2 ve 4'teki elle hesaplar."""
     istemci, *_ = ortam
-    sayfa = html(istemci.get("/", query_string={**R1_FORM, "model": "jca", "K": "3000"}))
-    assert "JCA (tanecikli kapanış)" in sayfa and "Gölgeli bant" in sayfa
+    sayfa = metin(istemci.get("/", query_string={**R1_FORM, "model": "M1"}))
+    assert "φ = 0,738" in sayfa and "σ = 248 Pa·s/m²" in sayfa and "Miki geçerlilik aralığı" in sayfa
+
+
+def test_m4_ayarli_model_yokken_secilemez(ortam):
+    istemci, *_ = ortam
+    r = istemci.get("/", query_string={**R1_FORM, "model": "M4"})
+    assert r.status_code == 400 and "Model:" in html(r)
 
 
 def test_bilinmeyen_model_hata(ortam):

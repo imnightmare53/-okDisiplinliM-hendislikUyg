@@ -143,3 +143,7 @@ pre.hata-yeri { background: var(--yuzey); border: 1px solid var(--cizgi); border
 td.dugmeler { display: flex; gap: .3rem; }
 .literatur-form input, .literatur-form select { padding: .4rem .5rem; font: inherit; font-size: .9rem;
   border: 1px solid #c2c2c2; border-radius: 6px; background: #fff; }
+/* ---------- Simülasyon: parti ve bilgi ---------- */
+.mesaj.bilgi { background: var(--vurgu-zemin); border-color: var(--vurgu); }
+fieldset.parti { border: 1px solid var(--cizgi); border-radius: 8px; padding: .5rem .8rem; margin: .4rem 0 .8rem; }
+fieldset.parti legend { font-size: .85rem; font-weight: 600; padding: 0 .3rem; }
