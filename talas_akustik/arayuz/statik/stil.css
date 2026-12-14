@@ -132,3 +132,14 @@ pre.hata-yeri { background: var(--yuzey); border: 1px solid var(--cizgi); border
   .simulasyon { display: block; }
   .kart { border: 0; padding: 0; }
 }
+/* ---------- Literatür verisi ---------- */
+.literatur-form fieldset { border: 1px solid #e7e7e7; border-radius: 8px; padding: .75rem 1rem; margin: 0 0 1rem; }
+.literatur-form legend { font-weight: 600; padding: 0 .4rem; }
+.alan-izgara { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .6rem 1rem; }
+.alan-izgara label, .literatur-form .iki-sutun label { display: flex; flex-direction: column; gap: .2rem; }
+.literatur-form textarea { width: 100%; font-family: ui-monospace, monospace; font-size: .85rem; }
+.literatur-form .satir-form { display: flex; gap: .3rem; }
+.literatur-form .satir-form input { flex: 1; min-width: 0; }
+td.dugmeler { display: flex; gap: .3rem; }
+.literatur-form input, .literatur-form select { padding: .4rem .5rem; font: inherit; font-size: .9rem;
+  border: 1px solid #c2c2c2; border-radius: 6px; background: #fff; }

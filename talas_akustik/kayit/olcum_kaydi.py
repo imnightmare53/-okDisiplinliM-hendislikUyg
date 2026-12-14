@@ -67,6 +67,7 @@ class OlcumOzeti:
     olculen_kalinlik: float      # numunelerin ortalaması [m]
     ilk_olcum_tarihi: date
     uyarilar: tuple
+    ortalama_sicaklik_c: float | None = None   # ölçüm günlerindeki hava sıcaklığı ortalaması
 
 
 # ---------- CSV okuma ----------
@@ -201,6 +202,7 @@ def olcum_ozeti(recete_adi: str, kosul: int,
         olculen_kalinlik=float(np.mean([x.kalinlik for x in ilgili])),
         ilk_olcum_tarihi=min(x.olcum_tarihi for x in ilgili),
         uyarilar=tuple(uyarilar),
+        ortalama_sicaklik_c=float(np.mean([x.sicaklik_c for x in ilgili])),
     )
 
 

@@ -53,7 +53,8 @@ def _bantlar(ozet):
 
 
 def dogrula(recete, ozet_kosul1, K_ayarli: float, ozet_kosul2=None,
-            K_baslangic: float = sabitler.K_BASLANGIC) -> DogrulamaSonucu:
+            K_baslangic: float = sabitler.K_BASLANGIC, model: str = "miki") -> DogrulamaSonucu:
+    """model: kalibrasyonda kullanılan modelle AYNI olmalı (K modele özgüdür)."""
     if ozet_kosul1.kosul != 1:
         raise ValueError("doğrulama Koşul 1 ölçümüyle yapılır")
     if ozet_kosul1.recete != recete.ad:
@@ -61,10 +62,12 @@ def dogrula(recete, ozet_kosul1, K_ayarli: float, ozet_kosul2=None,
 
     f, olcum, std = _bantlar(ozet_kosul1)
 
-    kor = tahmin_et(recete, K=K_baslangic, frekanslar=f, hava_boslugu=0.0)
+    # Kör tahmin üretimden önce yapıldığı için ölçüm sıcaklığını bilemez (20 °C varsayılır).
+    kor = tahmin_et(recete, K=K_baslangic, frekanslar=f, hava_boslugu=0.0, model=model)
     ayarli = tahmin_et(recete, K=K_ayarli, frekanslar=f, hava_boslugu=0.0,
                        olculen_yogunluk=ozet_kosul1.olculen_yogunluk,
-                       olculen_kalinlik=ozet_kosul1.olculen_kalinlik)
+                       olculen_kalinlik=ozet_kosul1.olculen_kalinlik,
+                       model=model, sicaklik_c=getattr(ozet_kosul1, "ortalama_sicaklik_c", None))
 
     kosul2 = None
     if ozet_kosul2 is not None:
@@ -74,7 +77,8 @@ def dogrula(recete, ozet_kosul1, K_ayarli: float, ozet_kosul2=None,
         t2 = tahmin_et(recete, K=K_ayarli, frekanslar=f2,
                        hava_boslugu=sabitler.KOSUL2_HAVA_BOSLUGU,
                        olculen_yogunluk=ozet_kosul2.olculen_yogunluk,
-                       olculen_kalinlik=ozet_kosul2.olculen_kalinlik)
+                       olculen_kalinlik=ozet_kosul2.olculen_kalinlik,
+                       model=model, sicaklik_c=getattr(ozet_kosul2, "ortalama_sicaklik_c", None))
         kosul2 = {"frekanslar": f2, "olcum": o2, "olcum_std": s2,
                   "tahmin": t2, "hata": hata_ozeti(f2, t2.alfa, o2)}
 

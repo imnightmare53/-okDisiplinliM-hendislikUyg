@@ -43,7 +43,7 @@ def sentetik_csv_yaz(klasor: Path, K_gercek: float = 2500, tarih: str = "2026-12
             for kosul in kosullar:
                 D = 0.0 if kosul == 1 else sabitler.KOSUL2_HAVA_BOSLUGU
                 a = tahmin_et(recete, K=K_gercek, olculen_yogunluk=rho_n, olculen_kalinlik=t_n / 1000,
-                              hava_boslugu=D).alfa
+                              hava_boslugu=D, sicaklik_c=21.0).alfa
                 a_numune = a + rng.normal(0, 0.015, a.size)
                 for tekrar in (1, 2):
                     a_t = np.clip(a_numune + rng.normal(0, 0.008, a.size), 0, 1)

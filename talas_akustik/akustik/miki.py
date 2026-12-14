@@ -79,11 +79,30 @@ def delany_bazley_karakteristik(frekans, sigma: float,
     return Zc, kc
 
 
+def kararli_tan(z) -> np.ndarray:
+    """Karmaşık tan(z), taşmasız.
+
+    Sönümlü dalgada Im(z) < 0 ve kalın/çok kayıplı katmanda |Im z| çok büyür;
+    np.tan bu durumda sin/cos hesabında taşar (RuntimeWarning, NaN). Burada
+        tan z = −j·(1 − e^{−2jz}) / (1 + e^{−2jz})
+    kullanılır; Im(z) ≤ 0 için |e^{−2jz}| ≤ 1 olduğundan taşma olmaz.
+    Im(z) > 0 için tan(z̄) = conj(tan z) eşitliği kullanılır.
+    Limit: Im z → −∞ iken tan z → −j (yarı sonsuz katman: Zs → Zc).
+    """
+    z = np.asarray(z, dtype=complex)
+    alt = z.imag <= 0
+    w = np.where(alt, z, np.conj(z))
+    with np.errstate(under="ignore"):     # e → 0 zararsızdır (tan → −j)
+        e = np.exp(-2j * w)
+    t = -1j * (1 - e) / (1 + e)
+    return np.where(alt, t, np.conj(t))
+
+
 def rijit_yuzey_empedansi(Zc, kc, kalinlik: float) -> np.ndarray:
     """Rijit duvara dayalı katmanın yüzey empedansı: Zs = −j·Zc·cot(kc·d)."""
     if kalinlik <= 0:
         raise ValueError("kalınlık pozitif olmalı")
-    return -1j * Zc / np.tan(kc * kalinlik)
+    return -1j * Zc / kararli_tan(kc * kalinlik)
 
 
 def yutma_katsayisi(Zs, rho0: float = sabitler.HAVA_YOGUNLUGU,

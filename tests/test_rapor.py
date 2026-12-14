@@ -91,7 +91,8 @@ def test_markdown_icerik(ortam):
     r, o, t = ortam
     sentetik_csv_yaz(o)
     metin = markdown_rapor(proje_durumu(r, o, t), zaman=datetime(2026, 12, 20, 10, 0))
-    for baslik in ("## 1. Reçeteler", "## 3. Ölçümler", "## 4. Kalibrasyon", "## 5. Doğrulama", "## 6. Sınırlılıklar"):
+    for baslik in ("## 1. Reçeteler", "## 3. Ölçümler", "## 4. Kalibrasyon", "## 5. Doğrulama", "## 6. Model karşılaştırması",
+                   "## 7. Sınırlılıklar"):
         assert baslik in metin
     assert "20.12.2026 10:00" in metin
     assert "**resmî**" in metin and "bilgi amaçlı" in metin

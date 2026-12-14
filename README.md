@@ -5,6 +5,56 @@ Hesap zinciri: Gözeneklilik → Kozeny-Carman (σ) → Miki → montaj (rijit d
 
 > Not: Sonuçlar dik gelişli α'dır, **NRC olarak adlandırılmaz**.
 
+## Basitçe: bu proje ne yapıyor?
+
+1. **Ürün:** Mobilya atölyelerinden çıkan atık talaş, formaldehitsiz bir tutkalla (sitrik asit; olmazsa PVA) sıcak preste 30×30×2 cm'lik levhaya dönüştürülüyor. Amaç, odadaki yankıyı azaltan bir duvar paneli.
+2. **Soru:** Bu levha sesi ne kadar yutar? Ölçüt α'dır: 0 = ses tamamen yansır, 1 = ses tamamen yutulur. Hedef, 500–2000 Hz arasında (konuşma sesleri) ortalama α ≥ 0,50.
+3. **Sorun:** Her reçeteyi deneyerek bulmak çok levha, malzeme ve zaman ister.
+4. **Çözüm, yani bu yazılım:** Reçeteyi (tutkal oranı, yoğunluk, kalınlık, tane boyu, duvardan boşluk) girersiniz. Program üretimden **önce** α eğrisini tahmin eder ve tartım listesini (kaç gram talaş, kaç gram çözelti) çıkarır.
+5. **Nasıl tahmin ediyor?** Dört adımda:
+   - Levhanın ne kadarı hava? Bu gözenekliliktir.
+   - Hava levhadan ne kadar zor geçiyor? Bu akış direncidir (σ).
+   - Ses bu gözeneklerde sürtünerek ne kadar enerji kaybediyor? Bunu Miki veya JCA modeli hesaplar.
+   - Panel duvara yapışık mı, arkasında boşluk mu var? Montaj bu hesaba eklenir.
+6. **Dürüstlük kontrolü:**
+   - Tahminler ölçümden önce kilitlenir (kör tahmin).
+   - Sonra levhalar empedans tüpünde ölçülür.
+   - R1 ve R2 levhalarıyla modeldeki tek ayar katsayısı K düzeltilir.
+   - Hiç ayarda kullanılmayan RD levhasıyla modelin gerçekten tutup tutmadığı sınanır.
+
+## Üretim olmadan: literatür tabanlı iş akışı
+
+Panel üretilmediği için model, yayımlanmış ölçümlerle ayarlanır ve sınanır. Tek komut:
+
+```
+python -m talas_akustik.literatur
+```
+
+Bu komut sırasıyla şunları yapar:
+- katalog kontrolü ve kod testi
+- M0–M4 modellerinin kalibrasyonu
+- iki iç sınama ve dış sınama
+- önceden yazılmış kurala göre model seçimi
+- iki katmanlı Monte Carlo
+- maliyet hesabı ve 108 senaryoluk tahmin tablosu
+
+Katalog nasıl doldurulur, roller ve kurallar nelerdir: `docs/literatur_is_akisi.md`.
+
+## Doğruluk ekleri (bu sürüm)
+
+| Ek | Ne kazandırır | Dosya |
+|---|---|---|
+| Sıcaklığa bağlı hava (ρ₀, c₀, η) | Ölçüm günündeki sıcaklıkla hesap; ölçüm–tahmin farkından gereksiz sapma kalkar | `akustik/hava.py` |
+| JCA modeli (Miki'ye alternatif) | Tanecikli yapı için fizik tabanlı, frekans sınırı yok; model, kalibrasyon hatasına göre seçilir | `akustik/jca.py` |
+| Ölçülmüş σ ve açık gözeneklilik girişi | Laboratuvarda ölçülürse en zayıf halka (Kozeny-Carman) atlanır | `akustik/tahmin.py` |
+| “Akustik şeffaflık” uyarısı | K = 180 ile çıkan, gerçekçi olmayan çok düşük σ sonuçlarına karşı uyarır | `akustik/tahmin.py` |
+| Ters yöntemle etkin σ ve yoğunluk eğilimi kontrolü | Modelin yoğunluk etkisini doğru tahmin edip etmediğini RD ile sınar | `kalibrasyon/ters_sigma.py` |
+| Belirsizlik bandı (Monte Carlo) | Üretim toleranslarının α'yı ne kadar oynattığı ve hedefi tutma oranı grafikte görünür | `akustik/belirsizlik.py` |
+| JCA kör tahmini | Ölçümden önce iki model de kilitlenir; adil karşılaştırma yapılır | `arayuz/web.py` |
+| Araştırma notu hesap örneği testi | Miki + transfer matrisi, nottaki üç senaryoyla ±0,003 içinde eşleşir | `tests/test_dogruluk.py` |
+
+Ayrıntılar ve sınırlılıklar için `docs/varsayimlar.md` dosyasına bakın.
+
 ## Şekil 1 (sistem mimarisi) ↔ dosya eşlemesi
 
 | Mimarideki blok | Dosya(lar) |
@@ -28,7 +78,8 @@ Hesap zinciri: Gözeneklilik → Kozeny-Carman (σ) → Miki → montaj (rijit d
 
 - `veri/tahminler/` – kör tahmin kayıtları (R1, R2, RD; başlangıç K ile)
 - `veri/olcumler/` – empedans tüpü ölçümleri (1/3 oktav bantlar)
-- `veri/literatur/miki_ornek.csv` – Miki modelini test etmek için literatür örneği
+- `veri/literatur/numuneler.csv`, `alfa.csv` – literatür veri kataloğu (boş şablon; ekip dolduracak)
+- `veri/maliyet.json` – birim maliyet girdileri (ön değerler; tarihli tekliflerle güncellenecek)
 - `veri/sonuclar/` – üretilen grafikler ve raporlar (git'e girmez)
 
 ## Geliştirme sırası (öneri belgesindeki öncelikler)

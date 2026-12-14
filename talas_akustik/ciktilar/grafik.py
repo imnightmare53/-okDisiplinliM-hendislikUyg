@@ -45,6 +45,8 @@ class Seri:
     gecerli: np.ndarray | None = None   # tahmin: Miki geçerliliği; ölçüm: None
     std: np.ndarray | None = None       # ölçüm: standart sapma (adım 9)
     olcum_mu: bool = False
+    bant_alt: np.ndarray | None = None  # tahmin: belirsizlik bandı alt sınırı (%5)
+    bant_ust: np.ndarray | None = None  # tahmin: belirsizlik bandı üst sınırı (%95)
 
 
 def tahmin_serisi(tahmin, ad: str | None = None) -> Seri:
@@ -82,6 +84,10 @@ def ses_yutma_grafigi(seriler: list[Seri], baslik: str = "Ses yutma eğrisi", do
     for i, seri in enumerate(seriler):
         renk, isaret = SERI_RENKLERI[i], ISARETCILER[i]
         f, a = np.asarray(seri.frekanslar, float), np.asarray(seri.alfa, float)
+
+        if seri.bant_alt is not None and seri.bant_ust is not None:
+            ax.fill_between(f, seri.bant_alt, seri.bant_ust, color=renk, alpha=0.15, linewidth=0, zorder=2,
+                            label="Üretim toleransı bandı (%5–95)")
 
         cizgi = "--" if seri.olcum_mu else "-"
         ax.plot(f, a, cizgi, color=renk, linewidth=1.75, zorder=3, label=seri.ad)
@@ -134,7 +140,7 @@ def ses_yutma_grafigi(seriler: list[Seri], baslik: str = "Ses yutma eğrisi", do
         tutamaclar.append(plt.Line2D([], [], marker="o", linestyle="none", markerfacecolor="white",
                                      markeredgecolor=YAZI_IKINCIL, markersize=6))
         etiketler.append("İçi boş: Miki geçerlilik aralığı dışı")
-    if len(seriler) > 1 or gecersiz_var:
+    if len(seriler) > 1 or gecersiz_var or any(s.bant_alt is not None for s in seriler):
         ax.legend(tutamaclar, etiketler, loc="upper left", fontsize=8, frameon=False,
                   labelcolor=YAZI_ANA)
 

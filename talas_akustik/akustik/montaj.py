@@ -31,7 +31,7 @@ Neden hava boşluğu işe yarar?
 import numpy as np
 
 from talas_akustik import sabitler
-from talas_akustik.akustik.miki import rijit_yuzey_empedansi
+from talas_akustik.akustik.miki import kararli_tan, rijit_yuzey_empedansi
 
 
 def hava_boslugu_empedansi(frekans, bosluk: float,
@@ -48,11 +48,13 @@ def katman_yuzey_empedansi(Zc, kc, kalinlik: float, Zb) -> np.ndarray:
     """Arka empedansı Zb olan katmanın ön yüzey empedansı (genel formül)."""
     if kalinlik <= 0:
         raise ValueError("kalınlık pozitif olmalı")
-    t = np.tan(kc * kalinlik)
+    t = kararli_tan(kc * kalinlik)
     return Zc * (Zb + 1j * Zc * t) / (Zc + 1j * Zb * t)
 
 
-def montajli_yuzey_empedansi(frekans, Zc, kc, kalinlik: float, hava_boslugu: float) -> np.ndarray:
+def montajli_yuzey_empedansi(frekans, Zc, kc, kalinlik: float, hava_boslugu: float,
+                             rho0: float = sabitler.HAVA_YOGUNLUGU,
+                             c0: float = sabitler.SES_HIZI) -> np.ndarray:
     """Montaja göre panel yüzey empedansı.
 
     hava_boslugu == 0 → Koşul 1 (rijit duvar)
@@ -62,5 +64,5 @@ def montajli_yuzey_empedansi(frekans, Zc, kc, kalinlik: float, hava_boslugu: flo
         raise ValueError("hava boşluğu negatif olamaz")
     if hava_boslugu == 0:
         return rijit_yuzey_empedansi(Zc, kc, kalinlik)
-    Zb = hava_boslugu_empedansi(frekans, hava_boslugu)
+    Zb = hava_boslugu_empedansi(frekans, hava_boslugu, rho0=rho0, c0=c0)
     return katman_yuzey_empedansi(Zc, kc, kalinlik, Zb)

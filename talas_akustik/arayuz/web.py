@@ -24,10 +24,12 @@ Temel kavramlar:
 """
 
 import base64
+import dataclasses
 import io
 import os
 import secrets
 import shutil
+import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,7 +43,9 @@ import matplotlib.pyplot as plt  # noqa: E402
 from flask import Flask, Response, abort, flash, redirect, render_template, request, url_for  # noqa: E402
 
 from talas_akustik import sabitler  # noqa: E402
-from talas_akustik.akustik.tahmin import tahmin_et  # noqa: E402
+from talas_akustik.arayuz import literatur_web  # noqa: E402
+from talas_akustik.akustik.belirsizlik import belirsizlik_analizi  # noqa: E402
+from talas_akustik.akustik.tahmin import MODELLER, tahmin_et  # noqa: E402
 from talas_akustik.ciktilar import rapor as rapor_modulu  # noqa: E402
 from talas_akustik.ciktilar.grafik import (  # noqa: E402
     dogrulama_grafigi, kalibrasyon_grafigi, olcum_serisi, ses_yutma_grafigi, tahmin_serisi,
@@ -57,7 +61,7 @@ from talas_akustik.tartim import recete_tartimi  # noqa: E402
 
 KLASOR = Path(__file__).resolve().parent
 
-MENU = [("simulasyon", "Simülasyon"), ("dogrulama", "Doğrulama"), ("rapor", "Rapor")]
+MENU = [("simulasyon", "Simülasyon"), ("literatur", "Literatür verisi"), ("dogrulama", "Doğrulama"), ("rapor", "Rapor")]
 
 # Simülasyon formu: (form adı, etiket, birim, varsayılan, ipucu). Sık değişenler önce.
 # İpuçları kısa tutulur: girdinin ses yutmaya (α) etkisi, değer girilirken görünsün.
@@ -76,6 +80,7 @@ GELISMIS_ALANLAR = [
     ("kayip", "Pres/kenar kaybı", "%", "0", "ölçülmüşse"),
     ("K", "K katsayısı", "", "", "boş = otomatik"),
 ]
+MODEL_SECENEKLERI = MODELLER   # {"miki": "Miki (1990)", "jca": "JCA (tanecikli kapanış)"}
 # Form alanı ↔ reçete dosyasındaki alan
 FORM_RECETE = {
     "b": "baglayici_yuzde", "yogunluk": "hedef_yogunluk_kgm3", "kalinlik": "kalinlik_mm",
@@ -149,6 +154,7 @@ def create_app(ayarlar: dict | None = None) -> Flask:
         app.config.update(ayarlar)
 
     app.jinja_env.filters.update(tr=tr, binlik=binlik, insan_dili=insan_dili)
+    literatur_web.kaydet(app)
 
     @app.context_processor
     def ortak():
@@ -180,6 +186,7 @@ def create_app(ayarlar: dict | None = None) -> Flask:
         # Değerler: önce varsayılanlar, varsa kayıtlı reçete, en son adresteki parametreler
         degerler = {ad: v for ad, _, _, v, _ in ANA_ALANLAR + GELISMIS_ALANLAR}
         degerler["baglayici"] = "sitrik_asit"
+        degerler["model"] = "miki"
         yuklenen = request.args.get("recete")
         if yuklenen in receteler:
             ham = receteler[yuklenen]
@@ -195,13 +202,19 @@ def create_app(ayarlar: dict | None = None) -> Flask:
 
         # K: kullanıcı girdiyse o; yoksa kalibrasyon varsa ayarlı K; yoksa teorik başlangıç K
         d = durum()
+        if degerler["model"] not in MODEL_SECENEKLERI:
+            hatalar.append(f"Model: {degerler['model']!r} bilinmiyor")
+            degerler["model"] = "miki"
+        model = degerler["model"]
+        kal = (d.model_karsilastirmasi.get(model, {}).get("kalibrasyon")
+               if model != "miki" else d.kalibrasyon)
         if degerler["K"].strip():
             K = sayi_oku(degerler["K"], "K katsayısı", hatalar)
             if K is not None and K <= 0:
                 hatalar.append("K katsayısı pozitif olmalı")
             K_kaynagi = "elle girildi"
-        elif d.kalibrasyon is not None:
-            K, K_kaynagi = d.kalibrasyon.K, "ölçümlerle ayarlandı"
+        elif kal is not None:
+            K, K_kaynagi = kal.K, "ölçümlerle ayarlandı"
         else:
             K, K_kaynagi = sabitler.K_BASLANGIC, "teorik"
 
@@ -220,11 +233,17 @@ def create_app(ayarlar: dict | None = None) -> Flask:
                         "Simulasyon", degerler["baglayici"], sayilar["b"], sayilar["yogunluk"],
                         sayilar["kalinlik"], sayilar["tane"], sayilar["nem"], sayilar["cozelti"],
                         hava_boslugu_mm=sayilar["bosluk"])
+                    uyarilar = [insan_dili(u) for u in uyarilar]
                 except GecersizGirdiHatasi as e:
                     hatalar.extend(insan_dili(h) for h in e.hatalar)
                 else:
-                    t = tahmin_et(recete, K=K)
+                    t = tahmin_et(recete, K=K, model=model)
                     hk = tahmin_hedef_kontrolu(t)
+                    uyarilar = uyarilar + list(t.uyarilar)
+                    try:
+                        bel = belirsizlik_analizi(recete, K=K, model=model, n=200)
+                    except ValueError:
+                        bel = None
                     tartim = recete_tartimi(recete, en=birimler.mm_den_m(sayilar["en"]),
                                             boy=birimler.mm_den_m(sayilar["boy"]),
                                             kayip_payi=birimler.yuzde_den_oran(sayilar["kayip"]))
@@ -233,17 +252,20 @@ def create_app(ayarlar: dict | None = None) -> Flask:
                         100 * (tartim.talastaki_su + tartim.cozeltideki_su)
                         / (tartim.toplam_kuru_kati * (1 + tartim.kayip_payi)), 1)
                     montaj = ("duvara dayalı" if sayilar["bosluk"] == 0 else f"{sayilar['bosluk']:g} mm boşluk")
-                    grafik = sekil_svg(ses_yutma_grafigi(
-                        [tahmin_serisi(t, ad=f"Tahmin · {montaj}")], "Ses yutma tahmini"))
+                    seri = tahmin_serisi(t, ad=f"Tahmin · {montaj}")
+                    if bel is not None:
+                        seri = dataclasses.replace(seri, bant_alt=bel.alt, bant_ust=bel.ust)
+                    grafik = sekil_svg(ses_yutma_grafigi([seri], "Ses yutma tahmini"))
                     sonuc = {"tahmin": t, "hedef": hk, "liste": liste, "grafik": grafik, "montaj": montaj,
+                             "belirsizlik": bel,
                              "olcu": f"{sayilar['en']:g} × {sayilar['boy']:g} × {sayilar['kalinlik']:g} mm"}
 
         return render_template(
             "simulasyon.html", degerler=degerler, ana_alanlar=ANA_ALANLAR, gelismis_alanlar=GELISMIS_ALANLAR,
-            baglayicilar=baglayicilar, receteler=receteler, yuklenen=yuklenen,
+            baglayicilar=baglayicilar, receteler=receteler, yuklenen=yuklenen, modeller=MODEL_SECENEKLERI,
             kilitliler={a for a in receteler if recete_deposu.kor_tahmini_var_mi(a, app.config["TAHMIN_KLASORU"])},
             sonuc=sonuc, hatalar=hatalar, uyarilar=uyarilar, K=K, K_kaynagi=K_kaynagi,
-            gelismis_acik=bool(degerler["K"].strip()) or any(
+            gelismis_acik=bool(degerler["K"].strip()) or degerler["model"] != "miki" or any(
                 degerler[a] != v for a, _, _, v, _ in GELISMIS_ALANLAR if a != "K"),
             tarih=datetime.now().strftime("%d.%m.%Y"),
         ), (400 if hatalar else 200)
@@ -363,14 +385,16 @@ def create_app(ayarlar: dict | None = None) -> Flask:
         except (GecersizGirdiHatasi, recete_deposu.ReceteDepoHatasi) as e:
             flash(f"{ad} geçersiz, kör tahmin yapılamaz: {e}", "hata")
             return redirect(url_for("dogrulama"))
-        # 2 K × 2 montaj, aynı zaman damgasıyla (defter kararları 4.1 ve 6.2)
+        # 2 model × 2 K × 2 montaj, aynı zaman damgasıyla (defter kararları 4.1 ve 6.2).
+        # JCA kör tahmini de ölçümden ÖNCE kaydedilir; böylece iki model RD'de adil karşılaştırılır.
         zaman = datetime.now(timezone.utc)
         n = 0
-        for K in sabitler.KOR_TAHMIN_K_DEGERLERI:
-            for D in (sabitler.KOSUL1_HAVA_BOSLUGU, sabitler.KOSUL2_HAVA_BOSLUGU):
-                tahmin_kaydi.tahmin_kaydet(tahmin_et(recete, K=K, hava_boslugu=D), "kor",
-                                           klasor=app.config["TAHMIN_KLASORU"], zaman=zaman)
-                n += 1
+        for model in MODELLER:
+            for K in sabitler.KOR_TAHMIN_K_DEGERLERI:
+                for D in (sabitler.KOSUL1_HAVA_BOSLUGU, sabitler.KOSUL2_HAVA_BOSLUGU):
+                    tahmin_kaydi.tahmin_kaydet(tahmin_et(recete, K=K, hava_boslugu=D, model=model), "kor",
+                                               klasor=app.config["TAHMIN_KLASORU"], zaman=zaman)
+                    n += 1
         flash(f"{ad}: {n} kör tahmin kaydedildi, reçete kilitlendi. E-posta metnini hocaya gönderin.", "basari")
         return redirect(url_for("dogrulama"))
 
@@ -445,9 +469,19 @@ def create_app(ayarlar: dict | None = None) -> Flask:
     return app
 
 
+def konsolu_hazirla():
+    """Windows konsolu (ör. Türkçe cp1254) bazı karakterleri yazamaz; çökmek yerine '?' yazılsın."""
+    for akim in (sys.stdout, sys.stderr):
+        try:
+            akim.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main():
+    konsolu_hazirla()
     app = create_app()
-    print("Talaş Akustik Simülasyon Aracı → http://127.0.0.1:5000  (durdurmak için Ctrl+C)")
+    print("Talaş Akustik Simülasyon Aracı -> http://127.0.0.1:5000  (durdurmak için Ctrl+C)")
     app.run(host="127.0.0.1", port=5000, debug=False)
 
 
