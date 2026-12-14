@@ -1,6 +1,7 @@
 {% extends "temel.html" %}
 {% block baslik %}Literatür verisi{% endblock %}
 {% block icerik %}
+{% if gecici_uyari %}<div class="mesaj hata gecici-uyari"><strong>{{ gecici_uyari }}</strong></div>{% endif %}
 <h1>Literatür verisi</h1>
 <p class="aciklama">Panel üretilmediği için model, yayımlanmış ölçümlerle ayarlanır ve sınanır.
 Her makaledeki her numune bir satırdır. Kaydetmeden önce bütün katalog denetlenir; hata varsa hiçbir şey yazılmaz.
@@ -19,6 +20,11 @@ Kurallar: <code>docs/literatur_is_akisi.md</code>.</p>
     </div>
   </div>
 
+  {% if numuneler %}
+  <p class="rol-ozeti"><strong>{{ ozet }}</strong></p>
+  {% for e in eksikler %}<div class="mesaj uyari">{{ e }}</div>{% endfor %}
+  {% endif %}
+
   {% if katalog_hatasi %}<div class="mesaj hata">⚠ Katalogda hata var, analiz çalışmaz: {{ katalog_hatasi }}</div>{% endif %}
 
   {% if numuneler %}
@@ -29,7 +35,8 @@ Kurallar: <code>docs/literatur_is_akisi.md</code>.</p>
     {% for s in numuneler %}
       <tr>
         <td><strong>{{ s.numune_id }}</strong></td><td class="kucuk">{{ s.kaynak }}</td><td class="kucuk">{{ s.seri }}</td>
-        <td>{{ s.grup }}</td><td class="kucuk">{{ s.rol }}</td>
+        <td title="{{ grup_aciklama[s.grup][0] if s.grup in grup_aciklama }}">{{ s.grup }}</td>
+        <td class="kucuk" title="{{ rol_aciklama[s.rol][0] if s.rol in rol_aciklama }}">{{ s.rol }}</td>
         <td class="sayi">{{ s.yogunluk_kgm3 }}</td><td class="sayi">{{ s.kalinlik_mm }}</td>
         <td class="sayi">{{ s.gozeneklilik or '—' }}</td><td class="sayi">{{ s.sigma_pa_s_m2 or '—' }}</td>
         <td class="sayi">{{ nokta.get(s.numune_id, 0) }}</td>
@@ -61,12 +68,36 @@ Kurallar: <code>docs/literatur_is_akisi.md</code>.</p>
   <form method="post" action="{{ url_for('literatur_kaydet') }}" class="literatur-form">
     {% if duzenlenen %}<input type="hidden" name="eski_id" value="{{ duzenlenen }}">{% endif %}
     {% for baslik, grup in alanlar %}
+    {% if baslik.startswith('Rol') %}
+    <details open class="grup-rol-aciklama">
+      <summary>Grup ve rol nedir?</summary>
+      <h3>Neden grup ve rol seçiyoruz?</h3>
+      <p>Programı bir öğrenciye benzetin: Bazı örneklerle ders çalışır (ayar), sonra hiç görmediği sorularla sınava girer (sınama).
+        Sınav soruları ders çalışırken görülmüşse sınav anlamsız olur. Grup ve rol, hangi numunenin “ders”, hangisinin “sınav sorusu” olduğunu belirler.</p>
+      <h3>Grup — numunenin kaynağı ne kadar güvenilir ve bize ne kadar benziyor?</h3>
+      <ul>{% for k, (etiket, bas, ipucu, ayrinti) in grup_aciklama.items() %}<li><strong>{{ bas }}:</strong> {{ ipucu }} {{ ayrinti }}</li>{% endfor %}</ul>
+      <h3>Rol — bu numune hesapta ne işe yarayacak?</h3>
+      <ul>{% for k, (etiket, bas, ipucu, ayrinti) in rol_aciklama.items() %}<li><strong>{{ bas }}:</strong> {{ ipucu }} {{ ayrinti }}</li>{% endfor %}</ul>
+      <h3>Üç kural</h3>
+      <ol>
+        <li>Rolleri sonuçlara <strong>bakmadan</strong>, ekipçe karar vererek seçin ve sonradan değiştirmeyin.</li>
+        <li>Aynı deney serisindeki numunelerin hepsi aynı rolü alır. Bir seri hem ayarda hem sınamada olamaz (program buna izin vermez).</li>
+        <li>Emin değilseniz: φ ve σ ölçülmüş ahşap → <strong>A + kalibrasyon</strong>; yalnızca eğri varsa → <strong>B + dis_sinama</strong>.</li>
+      </ol>
+    </details>
+    {% endif %}
     <fieldset>
       <legend>{{ baslik }}</legend>
       <div class="alan-izgara">
       {% for ad, etiket, tur, secenek, ipucu in grup %}
         <label><span>{{ etiket }}{% if tur in ('sayi', 'parametre') and secenek %} <span class="birim">({{ secenek }})</span>{% endif %}</span>
-        {% if tur == 'secim' %}
+        {% if tur == 'aciklamali' %}
+          <select name="{{ ad }}" data-ipucu="ipucu-{{ ad }}">
+            {% for deger, a in secenek.items() %}<option value="{{ deger }}" data-ipucu="{{ a[2] }}" {{ 'selected' if form.get(ad) == deger }}>{{ a[0] }}</option>{% endfor %}
+          </select>
+          {% set secili = form.get(ad) if form.get(ad) in secenek else (secenek|list)[0] %}
+          <small class="secim-ipucu" id="ipucu-{{ ad }}">{{ secenek[secili][2] }}</small>
+        {% elif tur == 'secim' %}
           <select name="{{ ad }}">
             {% for x in secenek %}<option value="{{ x }}" {{ 'selected' if form.get(ad) == x }}>{{ x }}</option>{% endfor %}
           </select>
@@ -85,6 +116,12 @@ Kurallar: <code>docs/literatur_is_akisi.md</code>.</p>
         </label>
       {% endfor %}
       </div>
+      {% if baslik.startswith('Rol') %}
+      <div id="tutarlilik" class="mesaj uyari" {{ 'hidden' if not tutarlilik }}>
+        <strong>Kontrol edin</strong> (kaydı engellemez):
+        <ul>{% for u in tutarlilik %}<li>{{ u }}</li>{% endfor %}</ul>
+      </div>
+      {% endif %}
     </fieldset>
     {% endfor %}
 
@@ -108,4 +145,39 @@ Kurallar: <code>docs/literatur_is_akisi.md</code>.</p>
     </div>
   </form>
 </section>
+
+<!-- ================= VERİLER NEREDE? ================= -->
+<aside class="veri-yeri kucuk">
+  <strong>Veriler nerede?</strong>
+  {% for d in dosyalar %}<code>{{ d }}</code>{% endfor %}
+  <span>Son kayıt: {{ son_kayit or 'henüz yok' }}</span>
+  <p>Kaydet'e bastığınızda veriler bu dosyalara yazılır; sunucu kapansa da silinmez.
+    Ekiple paylaşmak ve yedeklemek için bu dosyaları git'e commit edin.</p>
+</aside>
+
+<script>
+/* Seçim değişince ipucunu ve tutarsızlık uyarılarını sayfayı yenilemeden günceller.
+   Metinler sunucudaki tek kaynaktan (literatur_web.py) gelir. */
+(() => {
+  const form = document.querySelector('.literatur-form');
+  if (!form) return;
+  const metin = {{ tutarlilik_metinleri|tojson }};
+  const kalibrasyonKaynaklari = {{ kalibrasyon_kaynaklari|tojson }};
+  const kutu = document.getElementById('tutarlilik');
+  const deger = ad => (form.elements[ad]?.value || '').trim();
+  function ipucu(sec) {
+    document.getElementById(sec.dataset.ipucu).textContent = sec.selectedOptions[0].dataset.ipucu;
+  }
+  function denetle() {
+    const u = [];
+    if (deger('grup') === 'A' && !(deger('gozeneklilik') && deger('sigma_pa_s_m2'))) u.push(metin.a_olcumsuz);
+    if (deger('grup') === 'B' && deger('rol') === 'kalibrasyon') u.push(metin.b_kalibrasyon);
+    if (deger('rol') === 'dis_sinama' && kalibrasyonKaynaklari.includes(deger('kaynak').toLocaleLowerCase('tr'))) u.push(metin.dis_ayni_kaynak);
+    kutu.querySelector('ul').replaceChildren(...u.map(x => Object.assign(document.createElement('li'), {textContent: x})));
+    kutu.hidden = u.length === 0;
+  }
+  form.querySelectorAll('select[data-ipucu]').forEach(s => s.addEventListener('change', () => { ipucu(s); denetle(); }));
+  ['kaynak', 'gozeneklilik', 'sigma_pa_s_m2'].forEach(ad => form.elements[ad]?.addEventListener('change', denetle));
+})();
+</script>
 {% endblock %}

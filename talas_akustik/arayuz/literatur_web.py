@@ -18,12 +18,97 @@ import csv
 import re
 import shutil
 import tempfile
+from datetime import datetime
 from pathlib import Path
 
 from flask import abort, flash, redirect, render_template, request, send_file, url_for
 
 from talas_akustik.literatur import katalog as KT
 from talas_akustik.literatur import rapor as LR
+
+# ---------------- grup ve rol açıklamaları ----------------
+# Tek kaynak: seçim kutusundaki etiket, kutunun altındaki ipucu ve sayfadaki
+# "Grup ve rol nedir?" kutusu buradan üretilir. Anahtarlar CSV'ye yazılan değerlerdir.
+# değer: (seçim kutusu etiketi, kutudaki başlık, tek cümlelik ipucu, ayrıntı)
+GRUP_ACIKLAMA = {
+    "A": ("A — ana veri (φ, σ ölçülmüş)", "A — Ana veri",
+          "Ahşap yonga veya talaş; makalede gözeneklilik (φ) ve akış direnci (σ) ölçülmüş.",
+          "Program ayarını bunlarla yapar. Örnek: Lashgari 2024, Cottone 2023."),
+    "B": ("B — sınama (yalnızca eğri)", "B — Sınama verisi",
+          "Bize benzeyen bir levha (ör. sitrik asitle preslenmiş); ses yutma eğrisi var ama φ ve σ yok.",
+          "Programın tahmin gücünü sınamak için. Örnek: kenevir sapı + sitrik asit, Hanifi 2026."),
+    "C": ("C — yalnızca karşılaştırma", "C — Yalnızca karşılaştırma",
+          "Lifli, köpüklü veya çok farklı bir malzeme; hesaplara girmez.",
+          "Yalnızca raporda modelin sınırını göstermek için. Örnek: Park 2020 (lifli levha). "
+          "C grubu yalnızca “destek” rolünü alabilir."),
+}
+ROL_ACIKLAMA = {
+    "kalibrasyon": ("kalibrasyon — ayar (ders)", "kalibrasyon (ders)",
+                    "Program ayarını bu numunelerle yapar.", ""),
+    "ic_sinama_1": ("iç sınama 1 — aynı kaynak, yeni seri", "ic_sinama_1 (aynı kaynaktan yeni numune)",
+                    "Aynı makaleden, ayarda hiç kullanılmayan bir seri; ör. bir elek sınıfının tamamı.",
+                    "Sorduğu soru: benzer yeni bir numuneyi tahmin edebiliyor mu?"),
+    "ic_sinama_2": ("iç sınama 2 — yeni kalınlık", "ic_sinama_2 (kalınlık sınavı)",
+                    "Ayarda olmayan bir kalınlık; ör. 20–30 mm ile ayar yapıldıysa 50 mm numuneler.",
+                    "Sorduğu soru: farklı kalınlığı tahmin edebiliyor mu?"),
+    "dis_sinama": ("dış sınama — başka malzeme", "dis_sinama (başka malzeme sınavı)",
+                   "Başka bir makaleden, bizim panelimize benzeyen ama farklı bir malzeme.",
+                   "Bu sonuç model seçimine katılmaz; yalnızca hata payı olarak raporlanır."),
+    "destek": ("destek — hesaba girmez", "destek",
+               "Hiçbir hesaba girmez (yalnızca C grubu).", ""),
+}
+assert tuple(GRUP_ACIKLAMA) == KT.GRUPLAR and tuple(ROL_ACIKLAMA) == KT.ROLLER
+
+# Kaydı engellemeyen, nazik uyarılar (engelleyici kurallar katalog denetimindedir)
+TUTARLILIK_UYARILARI = {
+    "a_olcumsuz": "A grubu için φ ve σ'nın ölçülmüş olması beklenir.",
+    "b_kalibrasyon": "Kalibrasyon için φ ve σ gerekir; B grubu genellikle dış sınamadır.",
+    "dis_ayni_kaynak": "Dış sınama başka bir kaynaktan olmalı.",
+}
+GECICI_KLASOR_UYARISI = ("Dikkat: Sunucu geçici bir klasörden çalışıyor; girdiğiniz veriler kalıcı "
+                         "olmayabilir. Sunucuyu proje klasöründen başlatın.")
+
+
+def kalibrasyon_kaynaklari(numuneler: list[dict], haric: str | None = None) -> set[str]:
+    """Kalibrasyondaki kaynak adları (küçük harf, boşluksuz karşılaştırma için)."""
+    return {s["kaynak"].strip().casefold() for s in numuneler
+            if s.get("rol") == "kalibrasyon" and s.get("kaynak") and s.get("numune_id") != haric}
+
+
+def tutarlilik_uyarilari(form: dict, numuneler: list[dict], haric: str | None = None) -> list[str]:
+    """Formdaki seçimin üç tutarsızlık kuralı. `haric`: düzenlenen numunenin eski kimliği."""
+    u = []
+    if form.get("grup") == "A" and not (form.get("gozeneklilik") and form.get("sigma_pa_s_m2")):
+        u.append(TUTARLILIK_UYARILARI["a_olcumsuz"])
+    if form.get("grup") == "B" and form.get("rol") == "kalibrasyon":
+        u.append(TUTARLILIK_UYARILARI["b_kalibrasyon"])
+    kaynak = (form.get("kaynak") or "").strip().casefold()
+    if form.get("rol") == "dis_sinama" and kaynak and kaynak in kalibrasyon_kaynaklari(numuneler, haric):
+        u.append(TUTARLILIK_UYARILARI["dis_ayni_kaynak"])
+    return u
+
+
+def rol_ozeti(numuneler: list[dict]) -> tuple[str, list[str]]:
+    """Katalog üstündeki özet satırı ve eksik durum uyarıları (ham satırlardan)."""
+    say = {r: sum(1 for s in numuneler if s.get("rol") == r) for r in KT.ROLLER}
+    kaynak_sayisi = len(kalibrasyon_kaynaklari(numuneler))
+    satir = (f"Kalibrasyon: {say['kalibrasyon']} numune ({kaynak_sayisi} kaynak) · "
+             f"İç sınama 1: {say['ic_sinama_1']} · İç sınama 2: {say['ic_sinama_2']} · "
+             f"Dış sınama: {say['dis_sinama']} · Destek: {say['destek']}")
+    eksik = []
+    if not say["kalibrasyon"]:
+        eksik.append("Analiz için en az bir kalibrasyon numunesi gerekli.")
+    elif kaynak_sayisi == 1:
+        eksik.append("Kalibrasyon tek kaynaktan; mümkünse ikinci bir A kaynağı ekleyin.")
+    if not (say["ic_sinama_1"] or say["ic_sinama_2"]):
+        eksik.append("İç sınama numunesi yok; model seçimi yapılamaz.")
+    return satir, eksik
+
+
+def gecici_klasorde_mi(klasor: Path) -> bool:
+    """Klasör işletim sisteminin geçici klasörünün içinde mi? (Ör. zip'ten açılıp çalıştırılmış.)"""
+    return Path(klasor).resolve().is_relative_to(Path(tempfile.gettempdir()).resolve())
+
 
 # (sütun, etiket, tür, seçenekler/birim, ipucu)
 ALANLAR = [
@@ -35,8 +120,8 @@ ALANLAR = [
         ("seri", "Deney serisi", "metin", "", "ör. elek2-20mm; aynı seri hem ayarda hem sınamada olamaz"),
     ]),
     ("Rol (veriye bakmadan önce)", [
-        ("grup", "Grup", "secim", ("A", "B", "C"), "A: φ ve σ ölçülmüş ahşap · B: yalnızca α · C: destek"),
-        ("rol", "Rol", "secim", KT.ROLLER, "C grubu yalnızca 'destek' olabilir"),
+        ("grup", "Grup", "aciklamali", GRUP_ACIKLAMA, ""),
+        ("rol", "Rol", "aciklamali", ROL_ACIKLAMA, ""),
     ]),
     ("Malzeme", [
         ("malzeme", "Malzeme", "metin", "", "ör. odun yongası, çam talaşı"),
@@ -181,11 +266,22 @@ def kaydet(app):
         _, katalog_hatasi = katalog_durumu() if numuneler else (None, None)
         rapor_var = (Path(app.config["LITERATUR_CIKTI"]) / "rapor.md").exists()
         varsayilan = {"grup": "A", "rol": "kalibrasyon", "yapi": "bagli", "olcum_turu": "dik", "veri_kaynagi": "tablo"}
+        form = form or varsayilan
+        ozet, eksikler = rol_ozeti(numuneler)
+        var_olan = [d for d in (n, a) if d.exists()]
+        son_kayit = (datetime.fromtimestamp(max(d.stat().st_mtime for d in var_olan)).strftime("%d.%m.%Y %H:%M")
+                     if var_olan else None)
+        klasor = Path(app.config["LITERATUR_KLASORU"]).resolve()
         return render_template(
             "literatur.html", numuneler=numuneler, nokta=nokta, alanlar=ALANLAR, yontemler=YONTEM_ETIKET,
-            parametre_yontem=PARAMETRE_YONTEM, form=form or varsayilan, alfa_metni=alfa_metni,
+            parametre_yontem=PARAMETRE_YONTEM, form=form, alfa_metni=alfa_metni,
             model_metni=model_metni, duzenlenen=duzenlenen, hatalar=hatalar, katalog_hatasi=katalog_hatasi,
-            rapor_var=rapor_var, roller=KT.ROLLER,
+            rapor_var=rapor_var, grup_aciklama=GRUP_ACIKLAMA, rol_aciklama=ROL_ACIKLAMA,
+            tutarlilik=tutarlilik_uyarilari(form, numuneler, duzenlenen) if (duzenlenen or hatalar) else [],
+            tutarlilik_metinleri=TUTARLILIK_UYARILARI,
+            kalibrasyon_kaynaklari=sorted(kalibrasyon_kaynaklari(numuneler, duzenlenen)),
+            ozet=ozet, eksikler=eksikler, klasor=klasor, dosyalar=[klasor / "numuneler.csv", klasor / "alfa.csv"],
+            son_kayit=son_kayit, gecici_uyari=GECICI_KLASOR_UYARISI if gecici_klasorde_mi(klasor) else None,
         ), kod
 
     @app.get("/literatur")
@@ -250,6 +346,8 @@ def kaydet(app):
                     shutil.copy(hedef, hedef.with_suffix(".csv.yedek"))
                 shutil.copy(kaynak, hedef)
         flash(f"{nid} kaydedildi ({len(olcum)} frekans noktası).", "basari")
+        for uyari in tutarlilik_uyarilari(form, numuneler, nid):
+            flash(f"{nid}: {uyari}", "uyari")
         return redirect(url_for("literatur"))
 
     @app.post("/literatur/<nid>/sil")

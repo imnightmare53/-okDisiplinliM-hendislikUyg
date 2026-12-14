@@ -1,7 +1,14 @@
 """Web arayüzü: Literatür verisi sekmesi."""
 
+import html as htmllib
+import re
+import shutil
+import tempfile
+from pathlib import Path
+
 import pytest
 
+from talas_akustik.arayuz import literatur_web as LW
 from talas_akustik.arayuz.web import create_app
 from talas_akustik.literatur import katalog as KT
 from tests.sentetik_literatur import sentetik_katalog_yaz
@@ -147,3 +154,126 @@ def test_eski_analiz_ciktilari_temizlenir(ortam, tmp_path):
     assert "Analiz tamamlandı" in sayfa and ">senaryolar.csv<" not in sayfa
     assert istemci.get("/literatur/dosya/senaryolar.csv").status_code == 404
     assert istemci.get("/literatur/dosya/sinama_M4.png").status_code == 404
+
+
+# ================= Grup ve rol açıklamaları =================
+
+GERCEK_KATALOG = Path(__file__).resolve().parents[1] / "veri" / "literatur"
+
+
+def metin(r):
+    sayfa = re.sub(r"<script.*?</script>", " ", html(r), flags=re.S)
+    return htmllib.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", sayfa)))
+
+
+def kaydet(istemci, **degisiklik):
+    return istemci.post("/literatur/kaydet", data={**FORM, **degisiklik}, follow_redirects=True)
+
+
+def test_aciklama_kutusu_acik_ve_etiketler_anlasilir(ortam):
+    istemci, _ = ortam
+    sayfa = html(istemci.get("/literatur"))
+    assert '<details open class="grup-rol-aciklama">' in sayfa
+    m = metin(istemci.get("/literatur"))
+    assert "Neden grup ve rol seçiyoruz?" in m and "Üç kural" in m and "ders çalışır (ayar)" in m
+    for deger, etiket in [("kalibrasyon", "kalibrasyon — ayar (ders)"), ("ic_sinama_1", "iç sınama 1 — aynı kaynak, yeni seri"),
+                          ("ic_sinama_2", "iç sınama 2 — yeni kalınlık"), ("dis_sinama", "dış sınama — başka malzeme"),
+                          ("destek", "destek — hesaba girmez"), ("A", "A — ana veri (φ, σ ölçülmüş)"),
+                          ("B", "B — sınama (yalnızca eğri)"), ("C", "C — yalnızca karşılaştırma")]:
+        assert re.search(rf'<option value="{deger}" data-ipucu="[^"]+"[^>]*>{re.escape(etiket)}</option>', sayfa), deger
+
+
+def test_ipucu_tek_kaynaktan_ve_javascriptsiz_gorunur(ortam):
+    istemci, _ = ortam
+    istemci.post("/literatur/kaydet", data={**FORM, "grup": "B", "rol": "dis_sinama"})
+    sayfa = html(istemci.get("/literatur?duzenle=LASH-1"))
+    # sunucunun yazdığı ipucu seçili değere ait ve açıklama kutusundaki cümleyle aynı
+    for ad, deger in (("grup", "B"), ("rol", "dis_sinama")):
+        cumle = (LW.GRUP_ACIKLAMA if ad == "grup" else LW.ROL_ACIKLAMA)[deger][2]
+        assert f'id="ipucu-{ad}">{cumle}</small>' in sayfa
+        assert sayfa.count(cumle) == 3          # kutu + ipucu + seçeneğin data-ipucu özniteliği
+
+
+def test_secenek_degerleri_degismez(ortam):
+    istemci, klasor = ortam
+    kaydet(istemci)
+    ham = (klasor / "numuneler.csv").read_text(encoding="utf-8-sig")
+    assert ";A;kalibrasyon;" in ham and "ayar (ders)" not in ham
+
+
+def test_gercek_katalog_aynen_okunur(ortam):
+    istemci, klasor = ortam
+    shutil.copytree(GERCEK_KATALOG, klasor, ignore=shutil.ignore_patterns("*.yedek"))
+    k = KT.katalog_oku(klasor / "numuneler.csv", klasor / "alfa.csv")
+    assert k["COT-ÇAM"].grup == "A" and k["COT-ÇAM"].rol == "kalibrasyon"
+    sayfa = html(istemci.get("/literatur?duzenle=COT-ÇAM"))
+    assert '<option value="kalibrasyon" data-ipucu="Program ayarını bu numunelerle yapar." selected>' in sayfa
+    assert 'value="Tablo 1, 2, 4, 5; Şekil 8"' in sayfa
+
+
+@pytest.mark.parametrize("degisiklik, uyari", [
+    ({"sigma_pa_s_m2": "", "sigma_yontem": ""}, "A grubu için φ ve σ'nın ölçülmüş olması beklenir."),
+    ({"grup": "B"}, "Kalibrasyon için φ ve σ gerekir; B grubu genellikle dış sınamadır."),
+])
+def test_tutarsizlik_uyarisi_kaydi_engellemez(ortam, degisiklik, uyari):
+    istemci, klasor = ortam
+    r = kaydet(istemci, **degisiklik)
+    assert "LASH-1 kaydedildi" in metin(r) and f"LASH-1: {uyari}" in metin(r)
+    assert "LASH-1" in KT.katalog_oku(klasor / "numuneler.csv", klasor / "alfa.csv")
+    # düzenleme formunda da baştan görünür
+    assert uyari in metin(istemci.get("/literatur?duzenle=LASH-1"))
+
+
+def test_dis_sinama_ayni_kaynak_uyarisi(ortam):
+    istemci, klasor = ortam
+    kaydet(istemci)
+    r = kaydet(istemci, numune_id="LASH-9", seri="baska-seri", grup="B", rol="dis_sinama", kaynak=" lashgari 2024")
+    assert "LASH-9 kaydedildi" in metin(r) and "LASH-9: Dış sınama başka bir kaynaktan olmalı." in metin(r)
+    assert set(KT.katalog_oku(klasor / "numuneler.csv", klasor / "alfa.csv")) == {"LASH-1", "LASH-9"}
+    r = kaydet(istemci, numune_id="HAN-1", seri="h", grup="B", rol="dis_sinama", kaynak="Hanifi 2026")
+    assert "Dış sınama başka bir kaynaktan" not in metin(r) and "HAN-1:" not in metin(r)
+
+
+def test_tutarli_kayitta_uyari_yok(ortam):
+    istemci, _ = ortam
+    m = metin(kaydet(istemci))
+    assert "LASH-1:" not in m
+    assert re.search(r'<div id="tutarlilik" class="mesaj uyari" hidden>', html(istemci.get("/literatur?duzenle=LASH-1")))
+
+
+def test_rol_ozeti_ve_eksik_durumlar(ortam):
+    istemci, _ = ortam
+    m = metin(istemci.get("/literatur"))
+    assert "Kalibrasyon:" not in m                                  # boş katalogda özet yok
+    m = metin(kaydet(istemci, rol="ic_sinama_1", seri="s1"))
+    assert "Kalibrasyon: 0 numune (0 kaynak) · İç sınama 1: 1 · İç sınama 2: 0 · Dış sınama: 0 · Destek: 0" in m
+    assert "Analiz için en az bir kalibrasyon numunesi gerekli." in m
+    assert "İç sınama numunesi yok" not in m
+    m = metin(kaydet(istemci, numune_id="LASH-2", seri="s2"))
+    assert "Kalibrasyon: 1 numune (1 kaynak)" in m
+    assert "Kalibrasyon tek kaynaktan; mümkünse ikinci bir A kaynağı ekleyin." in m
+    istemci.post("/literatur/LASH-1/sil")
+    m = metin(istemci.get("/literatur"))
+    assert "İç sınama numunesi yok; model seçimi yapılamaz." in m
+    m = metin(kaydet(istemci, numune_id="COT-1", kaynak="Cottone 2023", seri="c"))
+    assert "Kalibrasyon: 2 numune (2 kaynak)" in m and "tek kaynaktan" not in m
+
+
+def test_veri_yeri_satiri(ortam):
+    istemci, klasor = ortam
+    m = metin(istemci.get("/literatur"))
+    assert "Veriler nerede?" in m and str((klasor / "numuneler.csv").resolve()) in m and "Son kayıt: henüz yok" in m
+    assert "sunucu kapansa da silinmez" in m and "git'e commit edin" in m
+    m = metin(kaydet(istemci))
+    assert re.search(r"Son kayıt: \d\d\.\d\d\.\d{4} \d\d:\d\d", m)
+
+
+def test_gecici_klasor_uyarisi(ortam, monkeypatch, tmp_path):
+    istemci, _ = ortam
+    # Testlerin tmp_path'i işletim sisteminin geçici klasöründedir: uyarı çıkmalı ve en üstte olmalı
+    sayfa = html(istemci.get("/literatur"))
+    assert LW.GECICI_KLASOR_UYARISI in sayfa
+    assert sayfa.index(LW.GECICI_KLASOR_UYARISI) < sayfa.index("<h1>Literatür verisi</h1>")
+    # Geçici klasör başka bir yerdeyse uyarı çıkmaz
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path / "baska_gecici"))
+    assert LW.GECICI_KLASOR_UYARISI not in html(istemci.get("/literatur"))

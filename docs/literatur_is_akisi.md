@@ -79,16 +79,35 @@ Makale JCA model eğrisini de veriyorsa, bu eğri `egri=model_jca` olarak ayrıc
 
 ## Gruplar ve roller
 
-| Grup | Ölçüt | Olası rolleri |
-|---|---|---|
-| A | Tanecikli ahşap; φ ve σ akustik olmayan bir yöntemle ölçülmüş | kalibrasyon, ic_sinama_1, ic_sinama_2 |
-| B | Benzer yapı, dik gelişli α ölçülmüş; φ ve σ olmayabilir | dis_sinama |
-| C | Lifli veya köpüklü malzeme, farklı yapı | yalnızca destek (hiçbir hesaba girmez) |
+Bu bölüm, Literatür verisi sekmesindeki "Grup ve rol nedir?" kutusuyla aynıdır. Kutudaki metinler `talas_akustik/arayuz/literatur_web.py` içindeki `GRUP_ACIKLAMA` ve `ROL_ACIKLAMA` sözlüklerinden gelir; biri değişirse öbürü de güncellenmelidir.
 
-Rollerin anlamı:
-- **ic_sinama_1 — yeni numuneye genelleme:** Ayarda hiç kullanılmayan bir elek sınıfı.
-- **ic_sinama_2 — kalınlığa genelleme:** Örneğin 20–30 mm numunelerle ayar yapılır, 50 mm numunelerle sınanır.
-- **dis_sinama — başka malzemeye aktarım:** Farklı bir kaynaktan gelen veri. **Model seçiminde kullanılmaz.**
+**Neden grup ve rol seçiyoruz?**
+Programı bir öğrenciye benzetin: Bazı örneklerle ders çalışır (ayar), sonra hiç görmediği sorularla sınava girer (sınama). Sınav soruları ders çalışırken görülmüşse sınav anlamsız olur. Grup ve rol, hangi numunenin "ders", hangisinin "sınav sorusu" olduğunu belirler.
+
+**Grup: numunenin kaynağı ne kadar güvenilir ve bize ne kadar benziyor?**
+
+| Grup | Ne demek? | Örnek | Olası rolleri |
+|---|---|---|---|
+| **A — Ana veri** | Ahşap yonga veya talaş; makalede gözeneklilik (φ) ve akış direnci (σ) **ölçülmüş**. Program ayarını bunlarla yapar. | Lashgari 2024, Cottone 2023 | kalibrasyon, ic_sinama_1, ic_sinama_2 |
+| **B — Sınama verisi** | Bize benzeyen bir levha (ör. sitrik asitle preslenmiş); ses yutma eğrisi var ama φ ve σ yok. Programın tahmin gücünü sınamak için. | kenevir sapı + sitrik asit, Hanifi 2026 | dis_sinama |
+| **C — Yalnızca karşılaştırma** | Lifli, köpüklü veya çok farklı bir malzeme. Hesaplara girmez; yalnızca raporda modelin sınırını göstermek için. | Park 2020 (lifli levha) | yalnızca destek |
+
+**Rol: bu numune hesapta ne işe yarayacak?**
+- **kalibrasyon (ders):** Program ayarını bu numunelerle yapar.
+- **ic_sinama_1 (aynı kaynaktan yeni numune):** Aynı makaleden, ayarda hiç kullanılmayan bir seri; ör. bir elek sınıfının tamamı. Sorduğu soru: benzer yeni bir numuneyi tahmin edebiliyor mu?
+- **ic_sinama_2 (kalınlık sınavı):** Ayarda olmayan bir kalınlık; ör. 20–30 mm ile ayar yapıldıysa 50 mm numuneler. Sorduğu soru: farklı kalınlığı tahmin edebiliyor mu?
+- **dis_sinama (başka malzeme sınavı):** Başka bir makaleden, bizim panelimize benzeyen ama farklı bir malzeme. Bu sonuç **model seçimine katılmaz**; yalnızca hata payı olarak raporlanır.
+- **destek:** Hiçbir hesaba girmez (yalnızca C grubu).
+
+**Üç kural**
+1. Rolleri sonuçlara **bakmadan**, ekipçe karar vererek seçin ve sonradan değiştirmeyin.
+2. Aynı deney serisindeki numunelerin hepsi aynı rolü alır. Bir seri hem ayarda hem sınamada olamaz (program buna izin vermez).
+3. Emin değilseniz: φ ve σ ölçülmüş ahşap → **A + kalibrasyon**; yalnızca eğri varsa → **B + dis_sinama**.
+
+**Sayfanın verdiği uyarılar**
+- *Kaydı engelleyen hatalar* (katalog denetimi): C grubu yalnızca destek olabilir; aynı seri hem kalibrasyonda hem sınamada olamaz.
+- *Kaydı engellemeyen uyarılar* (sarı): A grubunda φ veya σ boşsa; B grubu kalibrasyon seçildiyse; dış sınama numunesi kalibrasyondaki bir kaynakla aynı kaynaktansa.
+- Katalog tablosunun üstündeki özet, rol başına numune sayısını gösterir. Kalibrasyon yoksa, iç sınama yoksa ya da kalibrasyon tek kaynaktansa uyarır.
 
 **Aday kaynaklar**
 - **A grubu:** Lashgari vd. 2024 ve SheikhMozafari vd. 2026 derlemesi (açık erişim). İkinci A kaynağı olarak Cottone vd. 2023'teki çam rende talaşı numunesi önerilir; gevşek olduğu için ayrı bir seri olarak girilmeli.
