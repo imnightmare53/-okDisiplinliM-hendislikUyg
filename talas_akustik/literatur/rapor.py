@@ -6,6 +6,8 @@
     rapor.md            — bütün aşamaların sonuçları, önceden yazılmış kurallarla
     senaryolar.csv      — hedef panel senaryoları (ᾱ aralığı, olasılıklar, maliyet)
     sinama_<model>.png  — sınama numunelerinde ölçüm ↔ tahmin
+Ayrıca, bir model seçildiyse veri/model.json (git'te izlenir): simülasyon ve teknik
+föyün kullandığı seçilmiş model ve parametreleri (hedef.KayitliModel).
 """
 
 import csv
@@ -52,7 +54,8 @@ def sinama_grafigi(ms, dosya: Path, en_fazla: int = 6):
 
 
 def calistir(numune_dosyasi=KT.KATALOG_KLASORU / "numuneler.csv", alfa_dosyasi=KT.KATALOG_KLASORU / "alfa.csv",
-             cikti: Path = CIKTI, maliyet_dosyasi=ML.MALIYET_DOSYASI, n_mc: int = 300) -> Path:
+             cikti: Path = CIKTI, maliyet_dosyasi=ML.MALIYET_DOSYASI, n_mc: int = 300,
+             model_dosyasi: Path = H.MODEL_DOSYASI) -> Path:
     cikti = Path(cikti)
     cikti.mkdir(parents=True, exist_ok=True)
     katalog = KT.katalog_oku(Path(numune_dosyasi), Path(alfa_dosyasi))
@@ -137,6 +140,7 @@ def calistir(numune_dosyasi=KT.KATALOG_KLASORU / "numuneler.csv", alfa_dosyasi=K
 
     # Aşama 8–10
     if secim.secilen and secim.secilen != "M0":
+        H.KayitliModel.secimden(secim, numune_sayisi=len(katalog)).json_yaz(model_dosyasi)
         mg = ML.maliyet_girdilerini_oku(Path(maliyet_dosyasi)) if Path(maliyet_dosyasi).exists() else None
         sen = H.sirala(H.senaryolar(secim, n=n_mc, maliyet_girdileri=mg))
         with open(cikti / "senaryolar.csv", "w", newline="", encoding="utf-8") as f:

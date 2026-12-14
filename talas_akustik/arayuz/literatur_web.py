@@ -156,6 +156,7 @@ def kaydet(app):
     app.config.setdefault("LITERATUR_KLASORU", KT.KATALOG_KLASORU)
     app.config.setdefault("LITERATUR_CIKTI", LR.CIKTI)
     app.config.setdefault("MALIYET_DOSYASI", LR.ML.MALIYET_DOSYASI)
+    app.config.setdefault("MODEL_DOSYASI", LR.H.MODEL_DOSYASI)
 
     def yollar():
         k = Path(app.config["LITERATUR_KLASORU"])
@@ -271,7 +272,8 @@ def kaydet(app):
             flash("Katalog boş: analiz için önce numune girin.", "hata")
             return redirect(url_for("literatur"))
         try:
-            LR.calistir(n, a, app.config["LITERATUR_CIKTI"], app.config["MALIYET_DOSYASI"])
+            LR.calistir(n, a, app.config["LITERATUR_CIKTI"], app.config["MALIYET_DOSYASI"],
+                        model_dosyasi=app.config["MODEL_DOSYASI"])
         except (KT.KatalogHatasi, ValueError, FileNotFoundError) as e:
             flash(f"Analiz çalıştırılamadı: {e}", "hata")
             return redirect(url_for("literatur"))

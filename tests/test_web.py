@@ -25,7 +25,8 @@ def ortam(tmp_path):
     recete_dosyasi = tmp_path / "receteler.json"
     shutil.copy(GERCEK_RECETELER, recete_dosyasi)
     app = create_app({"TESTING": True, "RECETE_DOSYASI": recete_dosyasi,
-                      "LITERATUR_KLASORU": tmp_path / "lit", "LITERATUR_CIKTI": tmp_path / "cikti"})
+                      "LITERATUR_KLASORU": tmp_path / "lit", "LITERATUR_CIKTI": tmp_path / "cikti",
+                      "MODEL_DOSYASI": tmp_path / "model.json"})
     return app.test_client(), recete_dosyasi, tmp_path
 
 

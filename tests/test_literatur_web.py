@@ -22,6 +22,7 @@ FORM = {
 @pytest.fixture
 def ortam(tmp_path):
     app = create_app({"TESTING": True, "LITERATUR_KLASORU": tmp_path / "lit", "LITERATUR_CIKTI": tmp_path / "cikti",
+                      "MODEL_DOSYASI": tmp_path / "model.json",
                       "RECETE_DOSYASI": tmp_path / "r.json"})
     return app.test_client(), tmp_path / "lit"
 
