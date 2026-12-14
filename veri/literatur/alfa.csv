@@ -1,2 +1,11 @@
 ﻿# Her (numune, eğri, frekans) bir satır. egri: olcum (ölçülen α) | model_jca (makaledeki JCA model eğrisi, kod testi için)
 numune_id;egri;frekans_hz;alfa
+COT-ÇAM;olcum;250;0,09
+COT-ÇAM;olcum;315;0,11
+COT-ÇAM;olcum;400;0,13
+COT-ÇAM;olcum;500;0,15
+COT-ÇAM;olcum;630;0,2
+COT-ÇAM;olcum;800;0,27
+COT-ÇAM;olcum;1000;0,38
+COT-ÇAM;olcum;1250;0,52
+COT-ÇAM;olcum;2000;0,68

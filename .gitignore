@@ -4,3 +4,6 @@ veri/sonuclar/*
 !veri/sonuclar/.gitkeep
 .venv/
 .pytest_cache/
+
+# Literatür verisi sekmesinin kayıttan önce aldığı yedekler
+veri/literatur/*.yedek
