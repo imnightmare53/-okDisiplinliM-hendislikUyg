@@ -40,6 +40,14 @@
 
     <details {{ 'open' if gelismis_acik }}>
       <summary>Gelişmiş ayarlar</summary>
+      <label><span>Akustik model</span>
+        <select name="model">
+          {% for anahtar, ad in modeller.items() %}
+            <option value="{{ anahtar }}" {{ 'selected' if degerler.model == anahtar }}>{{ ad }}</option>
+          {% endfor %}
+        </select>
+        <small>Miki: rapordaki model · JCA: tanecikli yapı için fizik tabanlı</small>
+      </label>
       {% for ad, etiket, birim, _, ipucu in gelismis_alanlar %}
       <label><span>{{ etiket }}{% if birim %} <span class="birim">({{ birim }})</span>{% endif %}</span>
         <input name="{{ ad }}" value="{{ degerler[ad] }}" inputmode="decimal">
@@ -82,8 +90,12 @@
 
       <!-- 2. Ses yutma grafiği -->
       <img class="grafik yazdirma" src="{{ sonuc.grafik }}" alt="Ses yutma katsayısının frekansa göre tahmini">
-      <p class="kucuk yazdirma">K = {{ K|binlik }} ({{ K_kaynagi }}) · σ = {{ t.sigma|binlik }} Pa·s/m² · gözeneklilik {{ t.gozenek.gozeneklilik|tr(3) }} ·
+      <p class="kucuk yazdirma">{{ t.model_adi }} · K = {{ K|binlik }} ({{ K_kaynagi }}) · σ = {{ t.sigma|binlik }} Pa·s/m² · gözeneklilik {{ t.gozenek.gozeneklilik|tr(3) }} ·
         model {{ t.gecerli_bant_sayisi }}/{{ t.frekanslar|length }} bantta geçerlilik aralığında</p>
+      {% if sonuc.belirsizlik %}
+      <p class="kucuk yazdirma">Gölgeli bant: yoğunluk ±%10, kalınlık ±%5 ve tane boyutu 1–2 mm oynadığında (K sabit).
+        {{ sonuc.belirsizlik.ozet() }}.</p>
+      {% endif %}
 
       <details class="yardim yazdirma">
         <summary>α nedir, grafik nasıl okunur?</summary>

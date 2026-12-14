@@ -1,0 +1,175 @@
+"""Literatür tabanlı analizin tek komutla çalıştırılması ve raporlanması.
+
+    python -m talas_akustik.literatur [numuneler.csv alfa.csv] [--cikti klasor]
+
+Çıktılar (veri/sonuclar/literatur/):
+    rapor.md            — bütün aşamaların sonuçları, önceden yazılmış kurallarla
+    senaryolar.csv      — hedef panel senaryoları (ᾱ aralığı, olasılıklar, maliyet)
+    sinama_<model>.png  — sınama numunelerinde ölçüm ↔ tahmin
+"""
+
+import csv
+from datetime import datetime
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+
+from talas_akustik.literatur import analiz as A  # noqa: E402
+from talas_akustik.literatur import hedef as H  # noqa: E402
+from talas_akustik.literatur import katalog as KT  # noqa: E402
+from talas_akustik.literatur import maliyet as ML  # noqa: E402
+from talas_akustik.literatur import modeller as M  # noqa: E402
+
+CIKTI = Path(__file__).resolve().parents[2] / "veri" / "sonuclar" / "literatur"
+
+
+def _f(x, b=3):
+    return "—" if x is None else f"{x:.{b}f}".replace(".", ",")
+
+
+def sinama_grafigi(ms, dosya: Path, en_fazla: int = 6):
+    hatalar = [h for h in ms.hatalar if h.rol != "kalibrasyon" and np.isfinite(h.mae)][:en_fazla]
+    if not hatalar:
+        return None
+    fig, eksenler = plt.subplots(1, len(hatalar), figsize=(3.2 * len(hatalar), 3), dpi=130, squeeze=False)
+    for ax, h in zip(eksenler[0], hatalar):
+        ax.plot(h.frekanslar, h.olcum, "o--", color="#666666", ms=3, label="ölçüm")
+        ax.plot(h.frekanslar, h.tahmin, "-", color="#257de0", label="tahmin")
+        ax.set_xscale("log")
+        ax.set_ylim(0, 1)
+        ax.set_title(f"{h.numune_id}\n{h.rol} · MAE {h.mae:.3f}", fontsize=8)
+        ax.tick_params(labelsize=7)
+    eksenler[0][0].legend(fontsize=7, frameon=False)
+    fig.suptitle(f"{ms.kalibrasyon.model}: {M.MODELLER[ms.kalibrasyon.model].ad}", fontsize=9)
+    fig.tight_layout()
+    fig.savefig(dosya)
+    plt.close(fig)
+    return dosya
+
+
+def calistir(numune_dosyasi=KT.KATALOG_KLASORU / "numuneler.csv", alfa_dosyasi=KT.KATALOG_KLASORU / "alfa.csv",
+             cikti: Path = CIKTI, maliyet_dosyasi=ML.MALIYET_DOSYASI, n_mc: int = 300) -> Path:
+    cikti = Path(cikti)
+    cikti.mkdir(parents=True, exist_ok=True)
+    katalog = KT.katalog_oku(Path(numune_dosyasi), Path(alfa_dosyasi))
+    s = [f"# Literatür tabanlı akustik tahmin — analiz raporu",
+         f"*Oluşturulma: {datetime.now():%d.%m.%Y %H:%M} · Sonuçlar ölçüm değil, literatür verisiyle "
+         "kalibre edilmiş modellerden elde edilen mühendislik tahminleridir.*\n"]
+
+    # Aşama 1: katalog
+    s.append("## 1. Katalog\n")
+    s.append("| Rol | Numune | Kaynaklar |")
+    s.append("|---|---|---|")
+    for rol in KT.ROLLER:
+        ns = KT.role_gore(katalog, rol)
+        if ns:
+            s.append(f"| {rol} | {len(ns)} | {', '.join(sorted({n.kaynak for n in ns}))} |")
+    kal_kaynak = {n.kaynak for n in KT.role_gore(katalog, "kalibrasyon")}
+    if len(kal_kaynak) < 2:
+        s.append("\n> ⚠ Kalibrasyon tek kaynaktan; kaynaklar arası genelleme yalnızca dış sınamayla görülebilir.")
+
+    # Aşama 2: uygulama testi
+    s.append("\n## 2. Kod (uygulama) testi — makaledeki JCA eğrisini yeniden üretme\n")
+    testler = [(n.numune_id, M.uygulama_testi(n)) for n in katalog.values()]
+    testler = [(i, m) for i, m in testler if m is not None]
+    if testler:
+        for i, m in testler:
+            durum = "GEÇTİ" if m < 0.03 else "KALDI — kodu veya okunan veriyi kontrol edin"
+            s.append(f"- {i}: MAE {_f(m)} → {durum}")
+    else:
+        s.append("Katalogda JCA parametreleri ve makalenin model eğrisi (egri=model_jca) birlikte olan numune yok.")
+
+    # Aşama 5–7
+    secim = A.tum_modelleri_calistir(katalog)
+    s.append("\n## 3. Kalibrasyon ve sınama\n")
+    s.append("| Model | K | ρ_p (kg/m³) | Kalibrasyon MAE | İç sınama 1 | İç sınama 2 | Dış sınama (aktarım) | Yanlılık (dış) |")
+    s.append("|---|---|---|---|---|---|---|---|")
+    for kod, ms in secim.sonuclar.items():
+        o = ms.ozetler
+        p = ms.kalibrasyon.params
+        g = lambda r: _f(o[r].mae) if r in o else "—"  # noqa: E731
+        s.append(f"| {kod} {M.MODELLER[kod].ad} | {_f(p.get('K'), 0)} | {_f(p.get('rho_p'), 0)} | {g('kalibrasyon')} | "
+                 f"{g('ic_sinama_1')} | {g('ic_sinama_2')} | {g('dis_sinama')} | "
+                 f"{_f(o['dis_sinama'].yanlilik) if 'dis_sinama' in o else '—'} |")
+    s.append(f"\n**Model seçimi (yalnızca iç sınama):** {secim.gerekce}")
+    if secim.m0_gecildi is not None:
+        s.append(f"\nSeçilen model ortalama eğriyi (M0) {'geçti' if secim.m0_gecildi else '**GEÇEMEDİ**'}.")
+
+    if secim.secilen:
+        ms = secim.sonuclar[secim.secilen]
+        s.append("\n### Frekans gruplarına göre MAE (seçilen model)\n")
+        s.append("| Rol | " + " | ".join(A.BANT_GRUPLARI) + " |")
+        s.append("|---|" + "---|" * len(A.BANT_GRUPLARI))
+        for r, o in ms.ozetler.items():
+            s.append(f"| {r} | " + " | ".join(_f(o.bantlar.get(b)) for b in A.BANT_GRUPLARI) + " |")
+        if ms.olculen_kip_ozetleri:
+            s.append("\n### Tanı: φ ve σ ölçülmüş değerlerle verilseydi (akustik model hatası ↔ Kozeny-Carman hatası)\n")
+            for r, o in ms.olculen_kip_ozetleri.items():
+                s.append(f"- {r}: MAE {_f(o.mae)} (reçeteden: {_f(ms.ozetler[r].mae) if r in ms.ozetler else '—'})")
+        if ms.loso:
+            Ks = [c["K"] for c in ms.loso]
+            satir = (f"\n**Parametre belirsizliği (seri dışarıda bırakma, {len(ms.loso)} tekrar):** "
+                     f"K {_f(min(Ks), 0)}–{_f(max(Ks), 0)}")
+            if "rho_p" in ms.loso[0]:
+                rs = [c["rho_p"] for c in ms.loso]
+                satir += f"; ρ_p {min(rs):.0f}–{max(rs):.0f} kg/m³"
+            s.append(satir)
+        if ms.kalibrasyon.iliskiler:
+            il = ms.kalibrasyon.iliskiler
+            s.append(f"\nM4 ilişkileri: c_t={_f(il.c_t, 2)}, s={_f(il.s, 2)}, r={_f(il.r, 2)} "
+                     f"({il.n} numuneden; geçerlilik φ {_f(il.phi_araligi[0], 2)}–{_f(il.phi_araligi[1], 2)}, "
+                     f"σ {il.sigma_araligi[0]:.0f}–{il.sigma_araligi[1]:.0f}).")
+        grafik = sinama_grafigi(ms, cikti / f"sinama_{secim.secilen}.png")
+        if grafik:
+            s.append(f"\n![Sınama]({grafik.name})")
+    for u in secim.uyarilar:
+        s.append(f"\n> ⚠ {u}")
+
+    # Aşama 8–10
+    if secim.secilen and secim.secilen != "M0":
+        mg = ML.maliyet_girdilerini_oku(Path(maliyet_dosyasi)) if Path(maliyet_dosyasi).exists() else None
+        sen = H.sirala(H.senaryolar(secim, n=n_mc, maliyet_girdileri=mg))
+        with open(cikti / "senaryolar.csv", "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(["yogunluk_kgm3", "kalinlik_mm", "tane_mm", "hava_boslugu_mm", "baglayici_yuzde",
+                        "alfa_ort_p5", "alfa_ort_p50", "alfa_ort_p95", "p_akustik",
+                        "maliyet_p5", "maliyet_p50", "maliyet_p95", "p_maliyet", "p_birlikte", "indeks"])
+            for x in sen:
+                g = x.girdi
+                w.writerow([g.yogunluk, g.kalinlik * 1000, g.tane_boyutu * 1000, g.hava_boslugu * 1000,
+                            g.baglayici_orani * 100, *[round(v, 3) for v in x.ort_p5_p50_p95_toplam],
+                            round(x.p_akustik, 3), *([round(v, 1) for v in x.maliyet_p5_p50_p95] if x.maliyet_p5_p50_p95 else ["", "", ""]),
+                            "" if x.p_maliyet is None else round(x.p_maliyet, 3),
+                            "" if x.p_birlikte is None else round(x.p_birlikte, 3),
+                            "" if x.indeks is None else round(x.indeks, 2)])
+        s.append(f"\n## 4. Hedef panel senaryoları ({len(sen)} senaryo, model {secim.secilen})\n")
+        if sen:
+            s.append(f"Model hatası kaynağı: {sen[0].model_hatasi_kaynagi}. ᾱ: 500–2000 Hz yedi bandın eşit ağırlıklı ortalaması.")
+            if mg:
+                s.append(f"Maliyet fiyat tarihi: {mg.tarih}; hedef {mg.hedef_tl_m2:.0f} TL/m².\n")
+            s.append("| ρ | t (mm) | d (mm) | D (mm) | b (%) | ᾱ P5–P50–P95 | P(ᾱ≥0,50) | Maliyet P50 (TL/m²) | P(birlikte) |")
+            s.append("|---|---|---|---|---|---|---|---|---|")
+            for x in sen[:12]:
+                g = x.girdi
+                a = x.ort_p5_p50_p95_toplam
+                s.append(f"| {g.yogunluk:.0f} | {g.kalinlik*1000:.0f} | {_f(g.tane_boyutu*1000, 1)} | {g.hava_boslugu*1000:.0f} | "
+                         f"{g.baglayici_orani*100:.0f} | {_f(a[0], 2)}–{_f(a[1], 2)}–{_f(a[2], 2)} | {_f(x.p_akustik, 2)} | "
+                         f"{_f(x.maliyet_p5_p50_p95[1], 0) if x.maliyet_p5_p50_p95 else '—'} | {_f(x.p_birlikte, 2)} |")
+            s.append("\nİlk 12 senaryo gösterildi; tamamı `senaryolar.csv` dosyasında.")
+        if mg:
+            ref = M.PanelGirdisi(320, 0.020, 0.0015, 0.030, "sitrik_asit", 0.20)
+            s.append("\n### Maliyet tornado (320 kg/m³, 20 mm, %20 sitrik asit)\n")
+            for ad, lo, hi, fark in ML.tornado(mg, "sitrik_asit", ref.yogunluk, ref.kalinlik, ref.baglayici_orani):
+                s.append(f"- {ad}: {lo:.0f}–{hi:.0f} TL/m² (fark {fark:.0f})")
+
+    s.append("\n## 5. Sınırlılıklar\n")
+    s.append("- Preslenmiş, sitrik asitli odun talaşı için doğrudan ölçüm yoktur; tahminler aktarım hatasını taşır.")
+    s.append("- Bağlayıcının gözenekleri kapatma etkisi modelde yalnızca katı hacmi olarak vardır; oran etkisi zayıf görünür.")
+    s.append("- Kozeny-Carman'da d, elek boyutundan türetilen temsilî boyuttur; yassı tanelerde akışı belirleyen boyut daha küçüktür.")
+    s.append("- Presleme ile parçacık yoğunluğunun artması ayrı modellenmemiştir; ρ_p ayarı bunu yalnızca kalibrasyon aralığında karşılar.")
+    (cikti / "rapor.md").write_text("\n".join(s) + "\n", encoding="utf-8")
+    return cikti / "rapor.md"

@@ -1,0 +1,22 @@
+{
+  "_aciklama": "Birim maliyet girdileri (Endüstri ara raporu §3-4). ÖN DEĞERLER: ana rapor §6.1-6.2'den alınmıştır; tarihli tekliflerle güncellenmelidir. Bağlayıcı fiyatı KURU MADDE başınadır (sulu PVA: satış fiyatı / kuru madde oranı).",
+  "fiyat_tarihi": "2026-10-27 (ana rapor bütçe tablosu; teklif değil)",
+  "talas_tl_kg": 0.0,
+  "_talas_notu": "Ana raporda talaş ücretsiz kabul edilmiş; eleme/nakliye teklifi gelince güncellenecek.",
+  "baglayici": {
+    "sitrik_asit": {"kuru_tl_kg": 150.0, "kaynak": "Ana rapor bütçe: 5 kg = 750 TL (toz, kuru madde ≈ %100)"},
+    "pva": {"kuru_tl_kg": 300.0, "kaynak": "Ana rapor bütçe: 3 kg = 450 TL; kuru madde %50 VARSAYILDI, ürün föyüyle doğrulanmalı"}
+  },
+  "enerji_kwh_m2": 0.0,
+  "elektrik_tl_kwh": 0.0,
+  "genel_tl_m2": 40.0,
+  "_enerji_notu": "Ana raporda enerji + işçilik birlikte ≈ 40 TL/m² alınmış; ayrıştırılınca enerji_kwh_m2 ve elektrik_tl_kwh doldurulacak.",
+  "fire_orani": [0.03, 0.05, 0.08],
+  "hedef_tl_m2": 600.0,
+  "kabul_orani": 0.90,
+  "belirsizlik_bantlari": {
+    "baglayici": [0.80, 1.20],
+    "talas": [0.70, 1.30],
+    "enerji": [0.85, 1.15]
+  }
+}

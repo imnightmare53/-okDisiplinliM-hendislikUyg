@@ -1,0 +1,111 @@
+{% extends "temel.html" %}
+{% block baslik %}Literatür verisi{% endblock %}
+{% block icerik %}
+<h1>Literatür verisi</h1>
+<p class="aciklama">Panel üretilmediği için model, yayımlanmış ölçümlerle ayarlanır ve sınanır.
+Her makaledeki her numune bir satırdır. Kaydetmeden önce bütün katalog denetlenir; hata varsa hiçbir şey yazılmaz.
+Kurallar: <code>docs/literatur_is_akisi.md</code>.</p>
+
+<!-- ================= KATALOG ================= -->
+<section class="kart">
+  <div class="baslik-satiri">
+    <h2>Katalog <span class="kucuk">— {{ numuneler|length }} numune</span></h2>
+    <div class="dugmeler">
+      {% if numuneler %}
+      <a class="dugme ikincil" href="{{ url_for('literatur_dosya', ad='numuneler.csv') }}">numuneler.csv</a>
+      <a class="dugme ikincil" href="{{ url_for('literatur_dosya', ad='alfa.csv') }}">alfa.csv</a>
+      {% endif %}
+      {% if rapor_var %}<a class="dugme ikincil" href="{{ url_for('literatur_rapor') }}">Son rapor</a>{% endif %}
+    </div>
+  </div>
+
+  {% if katalog_hatasi %}<div class="mesaj hata">⚠ Katalogda hata var, analiz çalışmaz: {{ katalog_hatasi }}</div>{% endif %}
+
+  {% if numuneler %}
+  <table>
+    <thead><tr><th>Numune</th><th>Kaynak</th><th>Seri</th><th>Grup</th><th>Rol</th><th class="sayi">ρ</th>
+      <th class="sayi">t (mm)</th><th class="sayi">φ</th><th class="sayi">σ</th><th class="sayi">Nokta</th><th></th></tr></thead>
+    <tbody>
+    {% for s in numuneler %}
+      <tr>
+        <td><strong>{{ s.numune_id }}</strong></td><td class="kucuk">{{ s.kaynak }}</td><td class="kucuk">{{ s.seri }}</td>
+        <td>{{ s.grup }}</td><td class="kucuk">{{ s.rol }}</td>
+        <td class="sayi">{{ s.yogunluk_kgm3 }}</td><td class="sayi">{{ s.kalinlik_mm }}</td>
+        <td class="sayi">{{ s.gozeneklilik or '—' }}</td><td class="sayi">{{ s.sigma_pa_s_m2 or '—' }}</td>
+        <td class="sayi">{{ nokta.get(s.numune_id, 0) }}</td>
+        <td class="dugmeler">
+          <a class="dugme kucuk-dugme ikincil" href="{{ url_for('literatur', duzenle=s.numune_id) }}#form">Düzenle</a>
+          <form method="post" action="{{ url_for('literatur_sil', nid=s.numune_id) }}"
+                onsubmit="return confirm('{{ s.numune_id }} ve eğrisi silinecek. Devam?');">
+            <button class="dugme kucuk-dugme ikincil" type="submit">Sil</button></form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <form method="post" action="{{ url_for('literatur_analiz') }}" style="margin-top:1rem"
+        onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').textContent='Çalışıyor… (yaklaşık 10–30 sn)';">
+    <button class="dugme" type="submit" {{ 'disabled' if katalog_hatasi }}>Analizi çalıştır</button>
+    <span class="kucuk">Kalibrasyon, sınama, model seçimi, senaryolar ve maliyet — <code>python -m talas_akustik.literatur</code> ile aynı.</span>
+  </form>
+  {% else %}
+  <p class="kucuk">Henüz numune yok. Aşağıdaki formla ilk numuneyi girin.</p>
+  {% endif %}
+</section>
+
+<!-- ================= FORM ================= -->
+<section class="kart" id="form">
+  <h2>{% if duzenlenen %}{{ duzenlenen }} numunesini düzenle{% else %}Yeni numune{% endif %}</h2>
+  {% if hatalar %}<div class="mesaj hata"><strong>Kaydedilmedi:</strong><ul>{% for h in hatalar %}<li>{{ h }}</li>{% endfor %}</ul></div>{% endif %}
+
+  <form method="post" action="{{ url_for('literatur_kaydet') }}" class="literatur-form">
+    {% if duzenlenen %}<input type="hidden" name="eski_id" value="{{ duzenlenen }}">{% endif %}
+    {% for baslik, grup in alanlar %}
+    <fieldset>
+      <legend>{{ baslik }}</legend>
+      <div class="alan-izgara">
+      {% for ad, etiket, tur, secenek, ipucu in grup %}
+        <label><span>{{ etiket }}{% if tur in ('sayi', 'parametre') and secenek %} <span class="birim">({{ secenek }})</span>{% endif %}</span>
+        {% if tur == 'secim' %}
+          <select name="{{ ad }}">
+            {% for x in secenek %}<option value="{{ x }}" {{ 'selected' if form.get(ad) == x }}>{{ x }}</option>{% endfor %}
+          </select>
+        {% elif tur == 'parametre' %}
+          <span class="satir-form">
+            <input name="{{ ad }}" value="{{ form.get(ad, '') }}" inputmode="decimal" placeholder="boş = bilinmiyor">
+            <select name="{{ parametre_yontem[ad] }}">
+              <option value="">yöntem…</option>
+              {% for k, v in yontemler.items() %}<option value="{{ k }}" {{ 'selected' if form.get(parametre_yontem[ad]) == k }}>{{ v }}</option>{% endfor %}
+            </select>
+          </span>
+        {% else %}
+          <input name="{{ ad }}" value="{{ form.get(ad, '') }}" {% if tur == 'sayi' %}inputmode="decimal"{% endif %}>
+        {% endif %}
+        {% if ipucu %}<small>{{ ipucu }}</small>{% endif %}
+        </label>
+      {% endfor %}
+      </div>
+    </fieldset>
+    {% endfor %}
+
+    <fieldset>
+      <legend>Ses yutma eğrisi (zorunlu)</legend>
+      <div class="iki-sutun">
+        <label><span>Ölçülen α — her satıra "frekans α"</span>
+          <textarea name="alfa_metni" rows="10" placeholder="250	0,12&#10;500	0,35&#10;1000	0,71">{{ alfa_metni }}</textarea>
+          <small>Excel'den iki sütunu kopyalayıp yapıştırın ya da WebPlotDigitizer CSV'sini ("503.2,0.351") olduğu gibi yapıştırın.</small>
+        </label>
+        <label><span>Makaledeki JCA model eğrisi (isteğe bağlı)</span>
+          <textarea name="model_metni" rows="10" placeholder="Yalnızca kod testi için">{{ model_metni }}</textarea>
+          <small>Makale JCA parametrelerini ve model eğrisini veriyorsa: kodun doğru çalıştığını sınar.</small>
+        </label>
+      </div>
+    </fieldset>
+
+    <div class="dugmeler">
+      <button class="dugme" type="submit">{% if duzenlenen %}Değişiklikleri kaydet{% else %}Numuneyi kaydet{% endif %}</button>
+      {% if duzenlenen %}<a class="dugme ikincil" href="{{ url_for('literatur') }}">Vazgeç</a>{% endif %}
+    </div>
+  </form>
+</section>
+{% endblock %}

@@ -61,6 +61,9 @@ def tahmin_kaydi_olustur(tahmin, tur: str, zaman: datetime | None = None) -> dic
             "kalinlik_m": tahmin.kalinlik,
             "hava_boslugu_m": tahmin.hava_boslugu,
             "olculen_degerler_mi": tahmin.olculen_degerler_mi,
+            "model": getattr(tahmin, "model", "miki"),
+            "sicaklik_c": getattr(tahmin, "sicaklik_c", None),
+            "sigma_kaynagi": getattr(tahmin, "sigma_kaynagi", "Kozeny-Carman"),
         },
         "ara_sonuclar": {
             "gozeneklilik": tahmin.gozenek.gozeneklilik,
@@ -87,7 +90,9 @@ def tahmin_kaydet(tahmin, tur: str, klasor: Path = TAHMIN_KLASORU,
     damga = kayit["kayit_zamani_utc"].replace(":", "").replace("-", "")[:15]   # 20261129T190000
     montaj = "K1" if tahmin.hava_boslugu == 0 else "K2"
     # K da dosya adında: aynı anda iki K ile kayıt yapılabilsin (defter 4.1 kararı).
-    dosya = Path(klasor) / f"{tahmin.recete.ad}_{tur}_{montaj}_K{tahmin.K:.0f}_{damga}.json"
+    model = getattr(tahmin, "model", "miki")
+    model_eki = "" if model == "miki" else f"_{model.upper()}"      # eski dosya adları değişmesin
+    dosya = Path(klasor) / f"{tahmin.recete.ad}_{tur}_{montaj}_K{tahmin.K:.0f}{model_eki}_{damga}.json"
 
     Path(klasor).mkdir(parents=True, exist_ok=True)
     with open(dosya, "x", encoding="utf-8") as f:       # 'x': dosya varsa FileExistsError

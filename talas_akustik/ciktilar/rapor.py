@@ -21,6 +21,8 @@ from talas_akustik.girdiler.dogrulayici import GecersizGirdiHatasi
 from talas_akustik.kalibrasyon import KalibrasyonSonucu, KalibrasyonVerisi, dogrula, k_ayarla
 from talas_akustik.kayit import olcum_kaydi, tahmin_kaydi
 from talas_akustik.kayit.olcum_kaydi import OlcumOzeti, OlcumVeriHatasi
+from talas_akustik.akustik.tahmin import MODELLER
+from talas_akustik.kalibrasyon.ters_sigma import egilim_kontrolu
 
 
 @dataclass
@@ -36,6 +38,9 @@ class ProjeDurumu:
     dogrulama_notu: str = ""
     kor_kayitlari: list = field(default_factory=list)        # kayitlari_listele çıktısı
     kor_sirasi: dict = field(default_factory=dict)           # ad → True/False (kör tahmin ölçümden önce mi)
+    # Doğruluk ekleri: model karşılaştırması ve yoğunluk eğilimi kontrolü
+    model_karsilastirmasi: dict = field(default_factory=dict)  # model → {"kalibrasyon", "dogrulama"}
+    egilim: object | None = None                               # (EgilimKontrolu, EtkinSigma, EtkinSigma)
 
     @property
     def dogrulama(self):
@@ -113,7 +118,32 @@ def proje_durumu(recete_dosyasi: Path = recete_deposu.RECETE_DOSYASI,
                                          ozet_kosul2=d.olcumler.get((rd, 2)), K_baslangic=K0)
         if (rd, 2) not in d.olcumler:
             d.dogrulama_notu = f"{rd} Koşul 2 ölçümü yok; montaj formülünün bağımsız sınaması yapılamadı."
+
+    # --- Model karşılaştırması (Miki ↔ JCA). Model YALNIZCA kalibrasyon hatasıyla seçilir;
+    #     RD sonucu seçime girmez (veri sızıntısı olmasın, araştırma notu §5). ---
+    if veriler:
+        for model in MODELLER:
+            kal = d.kalibrasyon if model == "miki" else k_ayarla(veriler, model=model)
+            dg = None
+            if rd in d.receteler and (rd, 1) in d.olcumler:
+                dg = dogrula(d.receteler[rd], d.olcumler[(rd, 1)], kal.K,
+                             ozet_kosul2=d.olcumler.get((rd, 2)), model=model)
+            d.model_karsilastirmasi[model] = {"kalibrasyon": kal, "dogrulama": dg}
+
+    # --- Yoğunluk eğilimi: KC'nin yoğunluk etkisi ölçümle tutarlı mı? (R1 ↔ RD) ---
+    ref = sabitler.KALIBRASYON_RECETELERI[0]
+    if d.kalibrasyon is not None and all(x in d.receteler and (x, 1) in d.olcumler for x in (ref, rd)):
+        v_ref = KalibrasyonVerisi.ozetten(d.receteler[ref], d.olcumler[(ref, 1)])
+        v_rd = KalibrasyonVerisi.ozetten(d.receteler[rd], d.olcumler[(rd, 1)])
+        d.egilim = egilim_kontrolu(v_ref, v_rd, d.kalibrasyon.K)
     return d
+
+
+def onerilen_model(d: ProjeDurumu) -> str | None:
+    """Kalibrasyon hatası (J) en küçük olan model. RD'ye bakılmaz."""
+    if not d.model_karsilastirmasi:
+        return None
+    return min(d.model_karsilastirmasi, key=lambda m: d.model_karsilastirmasi[m]["kalibrasyon"].J)
 
 
 # ---------------- Markdown ----------------
@@ -231,9 +261,30 @@ def markdown_rapor(d: ProjeDurumu, zaman: datetime | None = None) -> str:
         if d.dogrulama_notu:
             s.append(f"\n> {d.dogrulama_notu}")
 
-    s.append("\n## 6. Sınırlılıklar\n")
+    # Model karşılaştırması ve eğilim
+    if d.model_karsilastirmasi:
+        s.append("\n## 6. Model karşılaştırması (Miki ↔ JCA)\n")
+        s.append("Model, yalnızca kalibrasyon (R1–R2) hatasına göre seçilir; RD sonucu seçimde kullanılmaz.\n")
+        s.append("| Model | Ayarlı K | Kalibrasyon J | RD OMF (ayarlı) | RD değerlendirme |")
+        s.append("|---|---|---|---|---|")
+        for m, x in d.model_karsilastirmasi.items():
+            kal, dg = x["kalibrasyon"], x["dogrulama"]
+            rd_omf = _tr(dg.ayarli_hata.omf, 3) if dg else "—"
+            rd_deg = dg.ayarli_hata.degerlendirme if dg else "—"
+            s.append(f"| {MODELLER[m]} | {_binlik(kal.K)} | {_tr(kal.J, 4)} | {rd_omf} | {rd_deg} |")
+        s.append(f"\nÖnerilen model (kalibrasyon hatasına göre): **{MODELLER[onerilen_model(d)]}**")
+    if d.egilim is not None:
+        ek, e1, e2 = d.egilim
+        s.append("\n### Yoğunluk eğilimi kontrolü\n")
+        s.append(f"- {e1.ozet()}")
+        s.append(f"- {e2.ozet()}")
+        s.append(f"- {ek.ozet()}")
+
+    s.append("\n## 7. Sınırlılıklar\n")
     s.append("- Miki modeli lifli, yüksek gözenekli malzemeler için geliştirilmiştir; preslenmiş talaşta sapma beklenir.")
     s.append("- Kozeny-Carman bağlayıcının gözenekleri nasıl doldurduğunu hesaba katmaz; bütün sapma tek bir K katsayısına yüklenir.")
     s.append("- Doğrulama üç levhaya dayanır ve yalnızca denenen reçete aralığını kapsar.")
+    s.append("- JCA'nın tortuosite ve karakteristik uzunlukları ölçülmemiş, tanecikli yığın kapanış bağıntılarıyla tahmin edilmiştir.")
+    s.append("- R1 ve R2 aynı yoğunlukta olduğundan kalibrasyon, yoğunluğun σ üzerindeki etkisini göremez; bu etki yalnızca RD ile sınanır.")
     s.append("- Ayrıntılar: `docs/varsayimlar.md` ve `docs/defter.md`.")
     return "\n".join(s) + "\n"

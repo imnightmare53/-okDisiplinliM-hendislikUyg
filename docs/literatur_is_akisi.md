@@ -1,0 +1,160 @@
+# Literatür tabanlı iş akışı (üretim yapılmadan)
+
+Bu projede panel üretilmiyor ve ölçüm yapılmıyor. Bu yüzden modeli ayarlayan ve sınayan bütün veriler yayımlanmış çalışmalardan gelir.
+
+Sonuçlar **ölçüm değil**, literatür verisiyle kalibre edilmiş modellerden elde edilen **mühendislik tahminleridir**. Her tahmin bir hata payıyla birlikte verilir.
+
+**Araştırma sorusu:** Literatürdeki ahşap yonga ve talaş verileriyle kalibre edilen fizik tabanlı modeller (Miki, JCA), sitrik asitle bağlanmış preslenmiş talaş panelin ses yutmasını hangi doğrulukla tahmin edebilir ve parametre belirsizlikleri bu tahmini nasıl etkiler?
+
+## Tek komut
+
+```
+python -m talas_akustik.literatur                      # veri/literatur/*.csv ile
+python -m talas_akustik.literatur numuneler.csv alfa.csv --cikti klasor
+```
+
+Çıktılar `veri/sonuclar/literatur/` klasörüne yazılır:
+- `rapor.md`
+- `senaryolar.csv`
+- `sinama_<model>.png`
+
+Sentetik bir katalogla denemek için (gerçek veri değildir):
+
+```
+python tests/sentetik_literatur.py /tmp/lit
+python -m talas_akustik.literatur /tmp/lit/numuneler.csv /tmp/lit/alfa.csv --cikti /tmp/lit/cikti
+```
+
+## Aşamalar ve sorumlular
+
+| Aşama | İş | Sorumlu | Yazılımdaki karşılığı |
+|---|---|---|---|
+| 0 | Kuralları veriye bakmadan önce yaz | Tüm ekip | Bu belge; `analiz.py` dosyasının başındaki seçim kuralı |
+| 1 | Literatür kataloğunu doldur | Orman Endüstri, Malzeme | `veri/literatur/numuneler.csv`, `alfa.csv` |
+| 2 | Kod testleri | Bilgisayar | `pytest`; rapor §2 (makaledeki JCA eğrisini yeniden üretme) |
+| 3 | Rolleri ata (sonuçlara bakmadan) | Tüm ekip | `rol` sütunu; aynı seri hem ayarda hem sınamada olamaz |
+| 4–6 | M0–M4 kalibrasyonu, iç sınama, model seçimi | Bilgisayar, Endüstri | `analiz.py` |
+| 7 | Dış sınama (aktarım hatası) | Bilgisayar | rapor §3, "Dış sınama" sütunu |
+| 8–9 | İki katmanlı Monte Carlo, senaryolar | Bilgisayar, Endüstri | `hedef.py` |
+| 10 | Maliyetle birleştirme | Endüstri | `maliyet.py`, `veri/maliyet.json` |
+| 11 | Rapor ve sınırlılıklar | Tüm ekip | `rapor.md` |
+
+## Katalog nasıl doldurulur?
+
+**Temel kurallar**
+- Kayıt birimi makale değil, **numunedir**: her numune bir satırdır.
+- α eğrisi `alfa.csv` dosyasına yazılır. Her frekans ayrı bir satırdır.
+- Eksik değer **boş** bırakılır; asla 0 yazılmaz.
+
+**Birimler**
+- Gözeneklilik 0–1 aralığında yazılır (% değil).
+- Karakteristik uzunluklar µm cinsinden yazılır.
+
+**Parametre yöntemi**
+Her parametrenin yanına nasıl elde edildiği yazılır:
+- `olculen`: doğrudan ölçülmüş
+- `dolayli`: bağımsız bir yöntemle bulunmuş
+- `uydurulan`: ölçüm eğrisine uydurulmuş
+- `yok`: verilmemiş
+
+Uydurulmuş bir parametre, aynı numunenin tahmininde girdi olarak kullanılmaz.
+
+**Kabul edilen ölçümler**
+Yalnızca dik gelişli (empedans tüpü) ölçümler kabul edilir. Çınlama odası sonuçları ve NRC değerleri kataloğa girmez.
+
+**Grafikten okunan veriler**
+Eğriler WebPlotDigitizer ile **iki kişi ayrı ayrı** okur. Aradaki fark `okuma_belirsizligi` sütununa yazılır.
+
+**Kod testi verisi**
+Makale JCA model eğrisini de veriyorsa, bu eğri `egri=model_jca` olarak ayrıca girilir.
+
+## Gruplar ve roller
+
+| Grup | Ölçüt | Olası rolleri |
+|---|---|---|
+| A | Tanecikli ahşap; φ ve σ akustik olmayan bir yöntemle ölçülmüş | kalibrasyon, ic_sinama_1, ic_sinama_2 |
+| B | Benzer yapı, dik gelişli α ölçülmüş; φ ve σ olmayabilir | dis_sinama |
+| C | Lifli veya köpüklü malzeme, farklı yapı | yalnızca destek (hiçbir hesaba girmez) |
+
+Rollerin anlamı:
+- **ic_sinama_1 — yeni numuneye genelleme:** Ayarda hiç kullanılmayan bir elek sınıfı.
+- **ic_sinama_2 — kalınlığa genelleme:** Örneğin 20–30 mm numunelerle ayar yapılır, 50 mm numunelerle sınanır.
+- **dis_sinama — başka malzemeye aktarım:** Farklı bir kaynaktan gelen veri. **Model seçiminde kullanılmaz.**
+
+**Aday kaynaklar**
+- **A grubu:** Lashgari vd. 2024 ve SheikhMozafari vd. 2026 derlemesi (açık erişim). İkinci A kaynağı olarak Cottone vd. 2023'teki çam rende talaşı numunesi önerilir; gevşek olduğu için ayrı bir seri olarak girilmeli.
+- **B grubu:** kenevir sapı + sitrik asit–gliserol (BioResources), Hanifi vd. 2026, Boubel vd. 2021, Karlinasari vd. yonga levhaları.
+- **C grubu:** Park vd. 2020, Samaei vd. 2021, poliüretan köpük + talaş kompoziti.
+
+Ham veri için yazarlara e-posta gönderilmesi önerilir.
+
+## Aday modeller
+
+| Kod | Akustik model | Kozeny-Carman'a giren gözeneklilik | Ayarlanan parametreler |
+|---|---|---|---|
+| M0 | — | Kalibrasyon eğrilerinin ortalaması (alt çıta) | — |
+| M1 | Miki | Toplam: ρ_hücre = 1500 kg/m³ (raporun orijinal tanımı) | K |
+| M2 | Miki | Taneler arası: φ = 1 − ρ(w_t/ρ_p + w_b/ρ_b) | K, ρ_p |
+| M3 | JCA | M2 ile aynı; α∞, Λ ve Λ' kapanış bağıntılarıyla bulunur | K, ρ_p |
+| M4 | JCA | M2 ile aynı; α∞, Λ ve Λ' kalibrasyon setinden çıkarılan **ilişkilerle** bulunur (değerler kopyalanmaz) | K, ρ_p |
+
+JCAL bilerek eklenmedi. Bu model için statik ısıl geçirgenlik (k₀') dahil altı parametrenin bağımsız olarak bulunması gerekir. Bunları veren bir kaynak bulunursa eklenecek.
+
+**Yoğunluk tanımları birbirine karıştırılmamalı:**
+- **ρ (yığın yoğunluğu):** panelin kütlesi / panelin dış hacmi
+- **ρ_p (parçacık yoğunluğu):** bir talaş tanesinin kütlesi / tanenin kendi dış hacmi
+- **ρ_hücre ≈ 1500 kg/m³:** boşluksuz odun maddesinin yoğunluğu
+
+Kozeny-Carman bağıntısı, havanın akabildiği boşluğu ister; talaşta bu, taneler arasındaki boşluktur. Bu yüzden fiziksel olarak doğru tanım ρ_p'ye dayanan tanımdır.
+
+## Önceden yazılmış kurallar
+
+**1. Model seçimi**
+- İç sınama numunelerinde (1 ve 2 birlikte, her numune eşit ağırlıkta) ortalama MAE'si en düşük olan fiziksel model seçilir.
+- İki modelin farkı 0,02'den küçükse daha basit olan seçilir. Bu değer, iki kişinin grafikten okuma farkına göre güncellenmelidir.
+- Dış sınama verisi seçimde kullanılmaz.
+- Seçilen model M0'ı geçemiyorsa bu açıkça raporlanır.
+
+**2. Hata ölçütleri**
+- MAE, RMSE ve yanlılık (tahmin − ölçüm) birlikte verilir.
+- Hatalar ayrıca üç frekans grubunda raporlanır: 250–400, 500–1000 ve 1250–2000 Hz.
+- Her numune eşit ağırlık taşır.
+
+**3. Başarı eşikleri ve gerekçeleri**
+
+| Sınama | Eşik | Gerekçe |
+|---|---|---|
+| Kod testi | MAE < 0,03 | Aynı denklem ve aynı parametreler aynı eğriyi vermeli; kalan fark grafikten okuma hatasıdır. |
+| İç sınama | MAE < 0,10 iyi, < 0,20 kabul edilebilir | 0,50 hedefine göre ±0,10'luk hata, hedefi tutup tutmama kararını değiştirebilecek büyüklüktedir. Eşikler ana rapordan alınmıştır; proje ölçütüdür, standart değildir. |
+| Dış sınama | Eşik yok | Çıkan hata, "başka malzemeye aktarmanın bedeli" olarak raporlanır. |
+
+**4. Hata payının bileşenleri (ayrı ayrı raporlanır)**
+- **İç sınama hatası:** benzer ahşap malzemelerde beklenen tahmin başarısı
+- **Aktarım hatası (dış sınama):** farklı malzemeye aktarım başarısı. Hedef panelin tahmin aralığına model belirsizliği katmanı olarak eklenir.
+- **Parametre belirsizliği:**
+  - (K, ρ_p) çiftleri, seri dışarıda bırakma sınamasından **birlikte** çekilir.
+  - Yoğunluk ±%10 ve kalınlık ±%5 aralığında çekilir.
+  - Tane boyutu, nominal değerin 0,67–1,33 katı aralığında çekilir.
+  - Gözeneklilik rastgele çekilmez; her denemede yoğunluk ve ρ_p'den hesaplanır.
+
+**5. Ortalama α (ᾱ)**
+500, 630, 800, 1000, 1250, 1600 ve 2000 Hz'deki değerlerin eşit ağırlıklı aritmetik ortalaması.
+
+**6. Senaryolar**
+- **Panel özellikleri:** yoğunluk 240 / 320 / 400 kg/m³; kalınlık 20 / 30 mm; tane boyutu 1,0 / 1,5 / 2,0 mm
+- **Montaj koşulu:** hava boşluğu 0 / 30 mm
+- **Üretim seçeneği:** sitrik asit oranı %20 / %25 / %30. Akustik etkisi modelde zayıf olduğu için ağırlıklı olarak maliyeti etkiler.
+
+**7. Sıralama**
+1. Önce P(ᾱ ≥ 0,50 **ve** maliyet ≤ 600 TL/m²) olasılığına bakılır.
+2. Eşitlikte, 0,01 α başına maliyet indeksine bakılır.
+
+Maliyet fiyatları `veri/maliyet.json` dosyasındadır. Şu an ana rapordaki ön değerler kullanılıyor; **tarihli tekliflerle güncellenmelidir**.
+
+## Bilinen sınırlılıklar
+
+- Preslenmiş, sitrik asitli odun talaşı için literatürde ses yutma ölçümü bulunamadı. Bu yüzden tahminler aktarım hatasını taşır.
+- Bağlayıcının gözenekleri kapatma etkisi modelde yalnızca bağlayıcının kapladığı katı hacim olarak yer alır.
+- Preslemeyle parçacık yoğunluğunun artması ayrıca modellenmedi. ρ_p ayarı bu etkiyi yalnızca kalibrasyon aralığında karşılar.
+- Kozeny-Carman'daki d, elek boyutundan türetilen temsilî bir boyuttur.
+- `veri/receteler.json` dosyasındaki R1, R2 ve RD artık ölçülecek levhalar değil, simülasyon senaryolarıdır.

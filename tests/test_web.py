@@ -177,15 +177,17 @@ def test_kor_tahmini_olan_recete_kilitli(ortam):
 
 # ================= Doğrulama =================
 
-def test_kor_tahmin_dort_kayit(ortam):
+def test_kor_tahmin_sekiz_kayit(ortam):
+    """2 model (Miki, JCA) × 2 K × 2 montaj."""
     istemci, _, tahminler, _ = ortam
     r = istemci.post("/kor-tahmin/R1", follow_redirects=True)
-    assert "4 kör tahmin kaydedildi" in html(r)
+    assert "8 kör tahmin kaydedildi" in html(r)
     adlar = sorted(p.name.rsplit("_", 1)[0] for p in tahminler.glob("*.json"))
-    assert adlar == ["R1_kor_K1_K180", "R1_kor_K1_K720", "R1_kor_K2_K180", "R1_kor_K2_K720"]
+    assert adlar == ["R1_kor_K1_K180", "R1_kor_K1_K180_JCA", "R1_kor_K1_K720", "R1_kor_K1_K720_JCA",
+                     "R1_kor_K2_K180", "R1_kor_K2_K180_JCA", "R1_kor_K2_K720", "R1_kor_K2_K720_JCA"]
     r = istemci.post("/kor-tahmin/R1", follow_redirects=True)
-    assert "zaten kaydedilmiş" in html(r) and len(list(tahminler.glob("*.json"))) == 4
-    assert html(istemci.get("/dogrulama")).count("SHA-256:") == 4
+    assert "zaten kaydedilmiş" in html(r) and len(list(tahminler.glob("*.json"))) == 8
+    assert html(istemci.get("/dogrulama")).count("SHA-256:") == 8
 
 
 def test_kor_tahmin_get_ile_kaydedilmez(ortam):
@@ -295,3 +297,14 @@ def test_gercek_recete_dosyasi_gecerli():
         recete, uyarilar = recete_deposu.recete_getir(ad, GERCEK_RECETELER)
         assert recete.ad == ad and uyarilar == []
     assert veri["RD"]["hedef_yogunluk_kgm3"] == 500
+
+def test_jca_modeli_ve_belirsizlik_bandi(ortam):
+    istemci, *_ = ortam
+    sayfa = html(istemci.get("/", query_string={**R1_FORM, "model": "jca", "K": "3000"}))
+    assert "JCA (tanecikli kapanış)" in sayfa and "Gölgeli bant" in sayfa
+
+
+def test_bilinmeyen_model_hata(ortam):
+    istemci, *_ = ortam
+    r = istemci.get("/", query_string={**R1_FORM, "model": "yok"})
+    assert r.status_code == 400 and "Model:" in html(r)

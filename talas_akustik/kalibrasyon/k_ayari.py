@@ -43,6 +43,7 @@ class KalibrasyonVerisi:
     olcum: np.ndarray            # ortalama α
     olculen_yogunluk: float      # [kg/m³]
     olculen_kalinlik: float      # [m]
+    sicaklik_c: float | None = None   # ölçüm sıcaklığı; hava özellikleri buna göre düzeltilir
 
     @classmethod
     def ozetten(cls, recete, ozet) -> "KalibrasyonVerisi":
@@ -55,7 +56,8 @@ class KalibrasyonVerisi:
         if not np.any(secim):
             raise ValueError("ölçümde değerlendirme bandı yok")
         return cls(recete, ozet.frekanslar[secim], ozet.ortalama[secim],
-                   ozet.olculen_yogunluk, ozet.olculen_kalinlik)
+                   ozet.olculen_yogunluk, ozet.olculen_kalinlik,
+                   getattr(ozet, "ortalama_sicaklik_c", None))
 
 
 @dataclass(frozen=True)
@@ -69,25 +71,27 @@ class KalibrasyonSonucu:
     tarama_K: np.ndarray              # kaba tarama (grafik için)
     tarama_J: np.ndarray
     uyarilar: tuple
+    model: str = "miki"
 
     def ozet(self) -> str:
-        satirlar = [f"Ayarlı K = {self.K:.0f} (arama aralığı {self.K_alt:g}–{self.K_ust:g}), J = {self.J:.4f}"]
+        satirlar = [f"[{self.model}] Ayarlı K = {self.K:.0f} (arama aralığı {self.K_alt:g}–{self.K_ust:g}), J = {self.J:.4f}"]
         satirlar += [f"  {ad}: {h.ozet()}" for ad, h in self.recete_hatalari.items()]
         satirlar += [f"  UYARI: {u}" for u in self.uyarilar]
         return "\n".join(satirlar)
 
 
-def _tahmin_alfa(veri: KalibrasyonVerisi, K: float) -> np.ndarray:
+def _tahmin_alfa(veri: KalibrasyonVerisi, K: float, model: str = "miki") -> np.ndarray:
     return tahmin_et(
         veri.recete, K=K, frekanslar=veri.frekanslar,
         olculen_yogunluk=veri.olculen_yogunluk, olculen_kalinlik=veri.olculen_kalinlik,
         hava_boslugu=0.0,                        # Koşul 1
+        model=model, sicaklik_c=veri.sicaklik_c,
     ).alfa
 
 
-def amac_fonksiyonu(K: float, veriler: list[KalibrasyonVerisi]) -> float:
+def amac_fonksiyonu(K: float, veriler: list[KalibrasyonVerisi], model: str = "miki") -> float:
     """J(K): reçete başına ortalama kare hatanın reçeteler üzerinden ortalaması."""
-    return float(np.mean([np.mean((_tahmin_alfa(v, K) - v.olcum) ** 2) for v in veriler]))
+    return float(np.mean([np.mean((_tahmin_alfa(v, K, model) - v.olcum) ** 2) for v in veriler]))
 
 
 def yerel_minimumlar(K, J) -> list[tuple[float, float]]:
@@ -97,8 +101,9 @@ def yerel_minimumlar(K, J) -> list[tuple[float, float]]:
     return sorted(((float(K[k]), float(J[k])) for k in i), key=lambda x: x[1])
 
 
-def k_ayarla(veriler: list[KalibrasyonVerisi], K_alt: float = K_ALT, K_ust: float = K_UST) -> KalibrasyonSonucu:
-    """R1, R2 (genelde) verileriyle K'yı ayarlar."""
+def k_ayarla(veriler: list[KalibrasyonVerisi], K_alt: float = K_ALT, K_ust: float = K_UST,
+             model: str = "miki") -> KalibrasyonSonucu:
+    """R1, R2 (genelde) verileriyle K'yı ayarlar. model: "miki" (Rapor) veya "jca"."""
     if len(veriler) < 1:
         raise ValueError("en az bir reçetenin ölçümü gerekli")
     adlar = [v.recete.ad for v in veriler]
@@ -109,12 +114,12 @@ def k_ayarla(veriler: list[KalibrasyonVerisi], K_alt: float = K_ALT, K_ust: floa
 
     # 1) Kaba tarama
     log_K = np.linspace(np.log10(K_alt), np.log10(K_ust), KABA_NOKTA)
-    J = np.array([amac_fonksiyonu(10 ** x, veriler) for x in log_K])
+    J = np.array([amac_fonksiyonu(10 ** x, veriler, model) for x in log_K])
     i = int(np.argmin(J))
 
     # 2) İnce ayar: en iyi kaba noktanın iki komşusu arasında
     alt, ust = log_K[max(i - 1, 0)], log_K[min(i + 1, len(log_K) - 1)]
-    ince = minimize_scalar(lambda x: amac_fonksiyonu(10 ** x, veriler),
+    ince = minimize_scalar(lambda x: amac_fonksiyonu(10 ** x, veriler, model),
                            bounds=(alt, ust), method="bounded", options={"xatol": 1e-4})
     K_en_iyi = 10 ** ince.x if ince.fun <= J[i] else 10 ** log_K[i]
     J_en_iyi = min(ince.fun, J[i])
@@ -147,9 +152,9 @@ def k_ayarla(veriler: list[KalibrasyonVerisi], K_alt: float = K_ALT, K_ust: floa
     if len(veriler) == 1:
         uyarilar.append("Tek reçeteyle kalibrasyon yapıldı; rapor R1 ve R2'yi birlikte öngörüyor.")
 
-    hatalar = {v.recete.ad: hata_ozeti(v.frekanslar, _tahmin_alfa(v, K_en_iyi), v.olcum) for v in veriler}
+    hatalar = {v.recete.ad: hata_ozeti(v.frekanslar, _tahmin_alfa(v, K_en_iyi, model), v.olcum) for v in veriler}
 
     return KalibrasyonSonucu(
         K=float(K_en_iyi), J=float(J_en_iyi), K_alt=K_alt, K_ust=K_ust, kenarda=kenarda,
-        recete_hatalari=hatalar, tarama_K=10 ** log_K, tarama_J=J, uyarilar=tuple(uyarilar),
+        recete_hatalari=hatalar, tarama_K=10 ** log_K, tarama_J=J, uyarilar=tuple(uyarilar), model=model,
     )
