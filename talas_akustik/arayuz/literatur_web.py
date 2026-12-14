@@ -10,7 +10,7 @@ Yollar:
     POST /literatur/kaydet          numune ekle veya güncelle
     POST /literatur/<id>/sil        numuneyi ve eğrilerini sil
     POST /literatur/analiz          python -m talas_akustik.literatur ile aynı analiz
-    GET  /literatur/rapor           son analiz raporu
+    GET  /literatur/rapor           Rapor sekmesine yönlendirir
     GET  /literatur/dosya/<ad>      CSV veya grafik indir
 """
 
@@ -20,7 +20,6 @@ import shutil
 import tempfile
 from pathlib import Path
 
-import markdown as md
 from flask import abort, flash, redirect, render_template, request, send_file, url_for
 
 from talas_akustik.literatur import katalog as KT
@@ -277,20 +276,12 @@ def kaydet(app):
             flash(f"Analiz çalıştırılamadı: {e}", "hata")
             return redirect(url_for("literatur"))
         flash("Analiz tamamlandı.", "basari")
-        return redirect(url_for("literatur_rapor"))
+        return redirect(url_for("rapor"))
 
     @app.get("/literatur/rapor")
     def literatur_rapor():
-        yol = Path(app.config["LITERATUR_CIKTI"]) / "rapor.md"
-        if not yol.exists():
-            flash("Henüz analiz çalıştırılmadı.", "uyari")
-            return redirect(url_for("literatur"))
-        metin = yol.read_text(encoding="utf-8")
-        metin = re.sub(r"!\[(.*?)\]\((sinama_M\d\.png)\)",
-                       lambda m: f"![{m.group(1)}]({url_for('literatur_dosya', ad=m.group(2))})", metin)
-        senaryo_var = (Path(app.config["LITERATUR_CIKTI"]) / "senaryolar.csv").exists()
-        return render_template("literatur_rapor.html", rapor_html=md.markdown(metin, extensions=["tables"]),
-                               senaryo_var=senaryo_var)
+        """Eski adres: rapor artık Rapor sekmesinde."""
+        return redirect(url_for("rapor"))
 
     @app.get("/literatur/dosya/<ad>")
     def literatur_dosya(ad):

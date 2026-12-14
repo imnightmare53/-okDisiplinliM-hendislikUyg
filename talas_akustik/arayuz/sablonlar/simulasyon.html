@@ -16,7 +16,7 @@
         <select name="recete" form="recete-formu" onchange="if (this.value) this.form.submit()">
           <option value="">— seç —</option>
           {% for ad in receteler %}
-            <option value="{{ ad }}" {{ 'selected' if ad == yuklenen }}>{{ ad }}{{ ' 🔒' if ad in kilitliler }}</option>
+            <option value="{{ ad }}" {{ 'selected' if ad == yuklenen }}>{{ ad }}</option>
           {% endfor %}
         </select>
       </label>
@@ -83,8 +83,7 @@
       </div>
 
       {% if K_kaynagi == "teorik" %}
-      <div class="mesaj uyari yazdirma"><strong>Sonuçlar yalnızca teorik.</strong> Model henüz ölçümle ayarlanmadı (K = {{ K|int }}).
-        Ölçümler yüklenip Doğrulama sekmesinde kalibrasyon yapılınca ayarlı K burada kendiliğinden kullanılır.</div>
+      <div class="mesaj uyari yazdirma"><strong>Sonuçlar yalnızca kuramsal</strong> (K = {{ K|int }}).</div>
       {% endif %}
       {% for u in uyarilar %}<div class="mesaj uyari yazdirma">{{ u|insan_dili }}</div>{% endfor %}
 
@@ -143,18 +142,15 @@
       <!-- 4. Reçete olarak kaydet -->
       <form method="post" action="{{ url_for('recete_kaydet') }}" class="kaydet yazdirma">
         {% for k, v in degerler.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-        <input name="ad" placeholder="Reçete adı, ör. R3" maxlength="20" required value="{{ yuklenen if yuklenen and yuklenen not in kilitliler else '' }}">
+        <input name="ad" placeholder="Reçete adı, ör. S4" maxlength="20" required value="{{ yuklenen or '' }}">
         <button type="submit" class="dugme ikincil">Reçete olarak kaydet</button>
-        {% if yuklenen and yuklenen not in kilitliler %}
+        {% if yuklenen %}
           <button type="submit" form="sil-formu" class="baglanti tehlike">{{ yuklenen }} reçetesini sil</button>
         {% endif %}
       </form>
-      {% if yuklenen and yuklenen not in kilitliler %}
+      {% if yuklenen %}
       <form id="sil-formu" method="post" action="{{ url_for('recete_sil', ad=yuklenen) }}"
             onsubmit="return confirm('{{ yuklenen }} silinsin mi?');"></form>
-      {% endif %}
-      {% if yuklenen in kilitliler %}
-        <p class="kucuk yazdirma">🔒 {{ yuklenen }} için kör tahmin kaydedilmiş; bu reçete değiştirilemez. Değişiklikleri yeni bir adla kaydedebilirsiniz.</p>
       {% endif %}
     {% endif %}
   </section>

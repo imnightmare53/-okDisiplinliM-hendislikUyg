@@ -96,7 +96,7 @@ def r1():
     return recete
 
 
-def test_kor_tahmin_zincir_degerleri(r1):
+def test_baslangic_K_zincir_degerleri(r1):
     t = tahmin_et(r1)
     assert t.K == sabitler.K_BASLANGIC
     assert t.yogunluk == 400
@@ -114,7 +114,7 @@ def test_zincir_alt_modullerle_tutarli(r1):
     assert t.alfa == pytest.approx(yutma_katsayisi(rijit_yuzey_empedansi(Zc, kc, 0.02)))
 
 
-def test_kor_tahmin_gecerlilik_uyarisi(r1):
+def test_baslangic_K_gecerlilik_uyarisi(r1):
     # Defter 4.1: K = 180'de hiçbir bant Miki aralığında değil
     t = tahmin_et(r1)
     assert t.gecerli_bant_sayisi == 0
@@ -134,9 +134,9 @@ def test_olculen_degerler_kullanilir(r1):
     assert t.kalinlik == pytest.approx(0.0205)
 
 
-def test_kosul2_hava_boslugu_ezilebilir(r1):
+def test_hava_boslugu_ezilebilir(r1):
     k1 = tahmin_et(r1, K=1800)
-    k2 = tahmin_et(r1, K=1800, hava_boslugu=sabitler.KOSUL2_HAVA_BOSLUGU)
+    k2 = tahmin_et(r1, K=1800, hava_boslugu=sabitler.HEDEF_HAVA_BOSLUGU)
     assert k2.hava_boslugu == pytest.approx(0.030)
     assert not np.allclose(k1.alfa, k2.alfa)
     assert k1.sigma == k2.sigma          # malzeme aynı, yalnızca montaj farklı

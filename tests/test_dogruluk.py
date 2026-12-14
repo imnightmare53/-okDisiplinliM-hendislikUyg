@@ -4,11 +4,8 @@
 - Sıcaklığa bağlı hava özellikleri
 - JCA modeli (dal seçimi, fiziksel sınırlar, lifli malzemede Miki ile tutarlılık)
 - Ölçülen σ / gözeneklilik girişi ve "akustik şeffaflık" uyarısı
-- Ters yöntemle etkin σ ve yoğunluk eğilimi kontrolü
 - Monte Carlo belirsizlik bandı
 """
-
-from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -21,8 +18,6 @@ from talas_akustik.akustik.miki import miki_karakteristik, rijit_yuzey_empedansi
 from talas_akustik.akustik.montaj import montajli_yuzey_empedansi
 from talas_akustik.akustik.tahmin import tahmin_et
 from talas_akustik.girdiler import recete_olustur
-from talas_akustik.kalibrasyon.k_ayari import KalibrasyonVerisi, k_ayarla
-from talas_akustik.kalibrasyon.ters_sigma import egilim_kontrolu, etkin_sigma_bul
 
 F = np.array(sabitler.DEGERLENDIRME_BANTLARI, dtype=float)
 HEDEF_F = np.array([500, 630, 800, 1000, 1250, 1600, 2000], dtype=float)
@@ -31,11 +26,6 @@ HEDEF_F = np.array([500, 630, 800, 1000, 1250, 1600, 2000], dtype=float)
 @pytest.fixture
 def r1():
     return recete_olustur("R1", "sitrik_asit", 20, 400, 20, 1.5, 4, 50)[0]
-
-
-@pytest.fixture
-def rd():
-    return recete_olustur("RD", "sitrik_asit", 20, 500, 20, 1.5, 4, 50)[0]
 
 
 # ---------- 1. Araştırma notu §4: σ = 5880 Pa·s/m², ρ₀ = 1,21, c₀ = 343 ----------
@@ -146,37 +136,6 @@ def test_seffaflik_uyarisi_baslangic_K_ile(r1):
     t = tahmin_et(r1)                                 # K = 180 → σ·t ≈ 5 Pa·s/m
     assert any("geçirgen" in u for u in t.uyarilar)
     assert not any("geçirgen" in u for u in tahmin_et(r1, K=5000).uyarilar)
-
-
-# ---------- 5. Ters yöntem ve yoğunluk eğilimi ----------
-
-def _veri(recete, rho, sigma=None, K=None, model="miki"):
-    a = tahmin_et(recete, K=K or 1.0, olculen_yogunluk=rho, olculen_kalinlik=0.02, hava_boslugu=0.0,
-                  olculen_sigma=sigma, model=model).alfa
-    return KalibrasyonVerisi(recete, F, a, rho, 0.02)
-
-
-def test_etkin_sigma_geri_bulunur(r1):
-    e = etkin_sigma_bul(_veri(r1, 400, sigma=8000.0))
-    assert e.sigma == pytest.approx(8000, rel=1e-2) and e.omf < 1e-3
-
-
-def test_egilim_uyumlu_veri_kc_ile_uretildiginde(r1, rd):
-    ek, *_ = egilim_kontrolu(_veri(r1, 400, K=3000), _veri(rd, 500, K=3000), K=3000)
-    assert ek.uyumlu and ek.oran_olcum == pytest.approx(ek.oran_kc, rel=0.02)
-
-
-def test_egilim_uyumsuz_yogunluk_etkisi_farkliysa(r1, rd):
-    """Gerçek σ oranı 8 iken KC ≈ 2 diyorsa uyumsuz bulunmalı."""
-    ek, *_ = egilim_kontrolu(_veri(r1, 400, sigma=4000.0), _veri(rd, 500, sigma=32000.0), K=3000)
-    assert not ek.uyumlu and "UYUMSUZ" in ek.ozet()
-
-
-def test_jca_ile_kalibrasyon_K_yi_bulur(r1):
-    r2 = replace(r1, ad="R2", baglayici_orani=0.30)
-    veriler = [_veri(r, 400, K=4000, model="jca") for r in (r1, r2)]
-    s = k_ayarla(veriler, model="jca")
-    assert s.model == "jca" and s.K == pytest.approx(4000, rel=1e-2)
 
 
 # ---------- 6. Belirsizlik ----------
