@@ -33,7 +33,8 @@ from talas_akustik.literatur import rapor as LR
 GRUP_ACIKLAMA = {
     "A": ("A — ana veri (φ, σ ölçülmüş)", "A — Ana veri",
           "Ahşap yonga veya talaş; makalede gözeneklilik (φ) ve akış direnci (σ) ölçülmüş.",
-          "Program ayarını bunlarla yapar. Örnek: Lashgari 2024, Cottone 2023."),
+          "Program ayarını bunlarla yapar. Örnek: Lashgari 2024, Cottone 2023. "
+          "Olası rolleri: kalibrasyon, ic_sinama_1, ic_sinama_2; farklı bir kaynaktan geliyorsa dis_sinama."),
     "B": ("B — sınama (yalnızca eğri)", "B — Sınama verisi",
           "Bize benzeyen bir levha (ör. sitrik asitle preslenmiş); ses yutma eğrisi var ama φ ve σ yok.",
           "Programın tahmin gücünü sınamak için. Örnek: kenevir sapı + sitrik asit, Hanifi 2026."),

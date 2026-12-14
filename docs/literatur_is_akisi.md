@@ -88,7 +88,7 @@ Programı bir öğrenciye benzetin: Bazı örneklerle ders çalışır (ayar), s
 
 | Grup | Ne demek? | Örnek | Olası rolleri |
 |---|---|---|---|
-| **A — Ana veri** | Ahşap yonga veya talaş; makalede gözeneklilik (φ) ve akış direnci (σ) **ölçülmüş**. Program ayarını bunlarla yapar. | Lashgari 2024, Cottone 2023 | kalibrasyon, ic_sinama_1, ic_sinama_2 |
+| **A — Ana veri** | Ahşap yonga veya talaş; makalede gözeneklilik (φ) ve akış direnci (σ) **ölçülmüş**. Program ayarını bunlarla yapar. | Lashgari 2024, Cottone 2023 | kalibrasyon, ic_sinama_1, ic_sinama_2; farklı bir kaynaktan geliyorsa dis_sinama |
 | **B — Sınama verisi** | Bize benzeyen bir levha (ör. sitrik asitle preslenmiş); ses yutma eğrisi var ama φ ve σ yok. Programın tahmin gücünü sınamak için. | kenevir sapı + sitrik asit, Hanifi 2026 | dis_sinama |
 | **C — Yalnızca karşılaştırma** | Lifli, köpüklü veya çok farklı bir malzeme. Hesaplara girmez; yalnızca raporda modelin sınırını göstermek için. | Park 2020 (lifli levha) | yalnızca destek |
 
@@ -110,11 +110,9 @@ Programı bir öğrenciye benzetin: Bazı örneklerle ders çalışır (ayar), s
 - Katalog tablosunun üstündeki özet, rol başına numune sayısını gösterir. Kalibrasyon yoksa, iç sınama yoksa ya da kalibrasyon tek kaynaktansa uyarır.
 
 **Aday kaynaklar**
-- **A grubu:** Lashgari vd. 2024 ve SheikhMozafari vd. 2026 derlemesi (açık erişim). İkinci A kaynağı olarak Cottone vd. 2023'teki çam rende talaşı numunesi önerilir; gevşek olduğu için ayrı bir seri olarak girilmeli.
-- **B grubu:** kenevir sapı + sitrik asit–gliserol (BioResources), Hanifi vd. 2026, Boubel vd. 2021, Karlinasari vd. yonga levhaları.
+- **A grubu:** Lashgari vd. 2024 ve SheikhMozafari vd. 2026 derlemesi (açık erişim); Cottone vd. 2023. Cottone'deki çam rende talaşı (COT-ÇAM) ikinci kalibrasyon kaynağı olarak girildi; zeytin yongaları (CC, CF) farklı bir ağaç türü olduğu için dış sınamaya önerilir. Cottone numuneleri gevşek olduğu için her biri ayrı seri olarak girilir.
+- **B grubu:** kenevir sapı + sitrik asit–gliserol levhası (BioResources), Hanifi vd. 2026, Boubel vd. 2021, Karlinasari vd. yonga levhaları.
 - **C grubu:** Park vd. 2020, Samaei vd. 2021, poliüretan köpük + talaş kompoziti.
-
-Ham veri için yazarlara e-posta gönderilmesi önerilir.
 
 ## Aday modeller
 
