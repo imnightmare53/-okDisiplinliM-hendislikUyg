@@ -13,17 +13,26 @@ python -m talas_akustik.literatur                      # veri/literatur/*.csv il
 python -m talas_akustik.literatur numuneler.csv alfa.csv --cikti klasor
 ```
 
-Çıktılar `veri/sonuclar/literatur/` klasörüne yazılır:
+Çıktılar `veri/sonuclar/literatur/` klasörüne yazılır (git'e girmez):
 - `rapor.md`
 - `senaryolar.csv`
 - `sinama_<model>.png`
 
-Sentetik bir katalogla denemek için (gerçek veri değildir):
+Bir model seçildiyse ayrıca **`veri/model.json`** yazılır (git'te izlenir). İçinde seçilen model, ayarlanmış K ve ρ_p, seri dışarıda bırakma çiftleri, M4 ilişkileri, iç ve dış sınama MAE, model hatası örnekleri, numune sayısı ve analiz tarihi vardır. Dosyanın yeri `--model` ile değiştirilebilir.
+
+Sentetik bir katalogla denemek için (gerçek veri değildir; `--model` ile gerçek `veri/model.json` korunur):
 
 ```
 python tests/sentetik_literatur.py /tmp/lit
-python -m talas_akustik.literatur /tmp/lit/numuneler.csv /tmp/lit/alfa.csv --cikti /tmp/lit/cikti
+python -m talas_akustik.literatur /tmp/lit/numuneler.csv /tmp/lit/alfa.csv --cikti /tmp/lit/cikti --model /tmp/lit/model.json
 ```
+
+## Analizden sonra
+
+- **Simülasyon** ve **Teknik föy** sekmeleri `veri/model.json` dosyasını okur; sayfa her açıldığında analiz yeniden çalışmaz. Analizi çalıştıran kişi `veri/model.json` dosyasını commit'lerse ekipteki herkes aynı modeli kullanır.
+- `veri/model.json` yoksa araç kuramsal M3 modeliyle (K = 180, ρ_p = 500 kg/m³) çalışır ve bunu sayfanın üstünde açıkça yazar.
+- Katalog dosyaları (`numuneler.csv`, `alfa.csv`) `model.json`'dan daha yeniyse sayfalar "Katalog son analizden sonra değişti; analizi yeniden çalıştırın." uyarısını gösterir.
+- **Rapor** sekmesi son analizin `rapor.md` dosyasını gösterir.
 
 ## Aşamalar ve sorumlular
 
@@ -157,4 +166,4 @@ Maliyet fiyatları `veri/maliyet.json` dosyasındadır. Şu an ana rapordaki ön
 - Bağlayıcının gözenekleri kapatma etkisi modelde yalnızca bağlayıcının kapladığı katı hacim olarak yer alır.
 - Preslemeyle parçacık yoğunluğunun artması ayrıca modellenmedi. ρ_p ayarı bu etkiyi yalnızca kalibrasyon aralığında karşılar.
 - Kozeny-Carman'daki d, elek boyutundan türetilen temsilî bir boyuttur.
-- `veri/receteler.json` dosyasındaki R1, R2 ve RD artık ölçülecek levhalar değil, simülasyon senaryolarıdır.
+- `veri/receteler.json` dosyasındaki S1, S2 ve S3 ölçülecek levhalar değil, simülasyon senaryolarıdır.

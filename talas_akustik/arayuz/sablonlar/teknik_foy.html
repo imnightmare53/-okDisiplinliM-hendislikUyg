@@ -1,0 +1,84 @@
+{% extends "temel.html" %}
+{% block baslik %}Teknik föy{% endblock %}
+{% block icerik %}
+{% set r = f.recete %}
+<div class="baslik-satiri yazdirma">
+  <form method="get" action="{{ url_for('teknik_foy') }}" class="foy-sec">
+    <label>Reçete
+      <select name="recete" onchange="this.form.submit()">
+        <option value="">— seç —</option>
+        {% for ad in f.receteler %}<option value="{{ ad }}" {{ 'selected' if ad == f.yuklenen }}>{{ ad }}</option>{% endfor %}
+      </select>
+    </label>
+  </form>
+  <div class="dugmeler">
+    {% if r and montajlar %}<a class="dugme" href="{{ md_adresi }}">Markdown indir</a>{% endif %}
+    <button class="dugme ikincil" onclick="window.print()">Yazdır / PDF</button>
+  </div>
+</div>
+
+{% for u in model_uyarilari %}<div class="mesaj uyari yazdirma"><strong>{{ u }}</strong></div>{% endfor %}
+{% if f.hatalar %}
+  <div class="mesaj hata"><strong>Hesaplanamadı:</strong><ul>{% for h in f.hatalar %}<li>{{ h }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+{% if r and montajlar %}
+<article class="kart foy">
+  <h1>Talaş akustik panel · teknik föy{% if f.yuklenen %} · {{ f.yuklenen }}{% endif %}</h1>
+  <p class="kucuk">Hazırlanma tarihi: {{ tarih }}</p>
+
+  <h2>Reçete</h2>
+  <table class="dar">
+    <tbody>
+      <tr><td>Yoğunluk (tam kuru)</td><td class="sayi">{{ r.hedef_yogunluk|binlik }} kg/m³</td></tr>
+      <tr><td>Kalınlık</td><td class="sayi">{{ (r.kalinlik * 1000)|sayi }} mm</td></tr>
+      <tr><td>Tane boyutu</td><td class="sayi">{{ (r.tane_boyutu * 1000)|sayi }} mm</td></tr>
+      <tr><td>Bağlayıcı</td><td class="sayi">{{ r.baglayici_turu|replace('_', ' ') }}, %{{ (r.baglayici_orani * 100)|sayi }} (kuru talaşa göre)</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Montaja göre ses yutma katsayısı α (medyan)</h2>
+  <div class="tablo-kaydir">
+  <table class="montaj">
+    <thead><tr><th>Arka hava boşluğu</th>{% for b in bantlar %}<th class="sayi">{{ b }}</th>{% endfor %}<th class="sayi">Ort. α (500–2000 Hz)</th><th class="sayi">%5–95</th></tr></thead>
+    <tbody>
+    {% for m in montajlar %}{% set a = m.h.ort_p5_p50_p95_toplam %}
+      <tr class="{{ 'vurgulu' if m.resmi }}"><td>{{ m.ad }}{% if m.resmi %} (hedef montajı){% endif %}</td>
+        {% for x in m.h.alfa_medyan %}<td class="sayi">{{ x|tr }}</td>{% endfor %}
+        <td class="sayi">{{ a[1]|tr }}</td><td class="sayi">{{ a[0]|tr }}–{{ a[2]|tr }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="kucuk">Frekanslar 1/3 oktav orta frekanslarıdır (Hz). Ortalama α aralığı model parametreleri, üretim toleransları ve model hatasını içerir.</p>
+
+  <img class="grafik" src="{{ grafik }}" alt="Dört montaj için beklenen ses yutma eğrileri">
+
+  <h2>Malzeme ve maliyet (1 m²)</h2>
+  <table class="dar">
+    <tbody>
+      <tr><td>Kuru talaş</td><td class="sayi">{{ m2.kuru_talas|tr }} kg</td></tr>
+      <tr><td>Kuru bağlayıcı</td><td class="sayi">{{ m2.kuru_baglayici|tr }} kg</td></tr>
+      <tr><td>Bağlayıcı çözeltisi (%{{ f.sayilar.cozelti|sayi }} kuru madde)</td><td class="sayi">{{ m2.cozelti|tr }} kg</td></tr>
+      <tr><td>Nemli talaş (%{{ f.sayilar.nem|sayi }} nem)</td><td class="sayi">{{ m2.talas|tr }} kg</td></tr>
+      {% if maliyet %}<tr><td>m² maliyeti, medyan (P5–P95)</td><td class="sayi">{{ maliyet[1]|binlik }} TL ({{ maliyet[0]|binlik }}–{{ maliyet[2]|binlik }})</td></tr>{% endif %}
+    </tbody>
+  </table>
+
+  <h2>Model bilgisi</h2>
+  <table class="dar">
+    <tbody>
+      <tr><td>Model</td><td>{{ model.kod }} · {{ model.ad }}{% if model.kuramsal %} (kuramsal, K = {{ model.params.K|binlik }}, ρ_p = {{ model.params.rho_p|binlik }} kg/m³){% endif %}</td></tr>
+      <tr><td>Katalogdaki numune sayısı</td><td>{{ model.numune_sayisi if not model.kuramsal else '—' }}</td></tr>
+      <tr><td>İç sınama MAE</td><td>{{ model.ic_mae|tr(3) if model.ic_mae is not none else '—' }}</td></tr>
+      <tr><td>Dış sınama MAE</td><td>{{ model.dis_mae|tr(3) if model.dis_mae is not none else 'dış sınama yok' }}</td></tr>
+      <tr><td>Analiz tarihi</td><td>{{ model.tarih[:10] if model.tarih else '—' }}</td></tr>
+    </tbody>
+  </table>
+
+  <p class="foy-notu">{{ foy_notu }} {{ hata_payi }}</p>
+</article>
+{% elif not f.hatalar %}
+<div class="mesaj bilgi">Bir reçete seçin veya Simülasyon sayfasındaki “Teknik föyü aç” bağlantısını kullanın.</div>
+{% endif %}
+{% endblock %}

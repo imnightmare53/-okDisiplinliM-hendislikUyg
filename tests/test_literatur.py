@@ -1,5 +1,7 @@
 """Literatür tabanlı analiz hattının testleri (sentetik katalogla; gerçek veri değildir)."""
 
+import json
+
 import numpy as np
 import pytest
 
@@ -168,11 +170,53 @@ def test_m0_ile_hedef_tahmini_yapilmaz(secim):
 
 def test_rapor_uretilir(tmp_path):
     n, a = sentetik_katalog_yaz(tmp_path / "k")
-    yol = R.calistir(n, a, tmp_path / "c", n_mc=40)
+    yol = R.calistir(n, a, tmp_path / "c", n_mc=40, model_dosyasi=tmp_path / "model.json")
     metin = yol.read_text(encoding="utf-8")
     for baslik in ("## 1. Katalog", "## 2. Kod", "## 3. Kalibrasyon", "## 4. Hedef panel", "## 5. Sınırlılıklar"):
         assert baslik in metin
     assert (tmp_path / "c" / "senaryolar.csv").exists()
+
+
+# ---------- model.json (kalıcı analiz sonucu) ----------
+
+def test_analiz_model_json_yazar(tmp_path):
+    n, a = sentetik_katalog_yaz(tmp_path / "k")
+    R.calistir(n, a, tmp_path / "c", n_mc=40, model_dosyasi=tmp_path / "model.json")
+    veri = json.loads((tmp_path / "model.json").read_text(encoding="utf-8"))
+    assert veri["model_kodu"] == "M4" and veri["model_adi"] == M.MODELLER["M4"].ad
+    assert set(veri["params"]) == {"K", "rho_p"} and len(veri["loso"]) >= 2
+    assert veri["iliskiler"]["c_t"] > 0
+    assert veri["ic_mae"] < 0.05 and veri["dis_mae"] is not None
+    assert len(veri["hata_ornekleri"]) == 3 and veri["hata_kaynagi"].startswith("dış sınama")
+    assert veri["numune_sayisi"] == 36 and veri["tarih"]
+
+
+def test_model_json_gidis_donus_ayni_sonucu_verir(secim, tmp_path):
+    """model.json'dan okunan model, analiz sonucuyla birebir aynı hedef tahminini verir."""
+    yol = H.KayitliModel.secimden(secim, numune_sayisi=36).json_yaz(tmp_path / "model.json")
+    okunan = H.KayitliModel.json_oku(yol)
+    assert okunan.kod == secim.secilen and okunan.iliskiler == secim.sonuclar["M4"].kalibrasyon.iliskiler
+    g = M.PanelGirdisi(320, 0.020, 0.0015, 0.030)
+    a, b = H.hedef_tahmini(g, secim, n=100), H.hedef_tahmini(g, okunan, n=100)
+    assert a.ort_p5_p50_p95_toplam == b.ort_p5_p50_p95_toplam and a.p_akustik == b.p_akustik
+    assert np.array_equal(a.alfa_medyan, b.alfa_medyan)
+
+
+def test_genis_frekans_ortalamayi_degistirmez(secim):
+    g = M.PanelGirdisi(320, 0.020, 0.0015, 0.030)
+    dar = H.hedef_tahmini(g, secim, n=100)
+    genis = H.hedef_tahmini(g, secim, n=100, frekanslar=(250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000))
+    assert dar.ort_p5_p50_p95_toplam == pytest.approx(genis.ort_p5_p50_p95_toplam, abs=1e-12)
+    assert genis.alfa_medyan.shape == (10,) and np.allclose(genis.alfa_medyan[3:], dar.alfa_medyan)
+    with pytest.raises(ValueError):
+        H.hedef_tahmini(g, secim, n=50, frekanslar=(250, 500, 1000))
+
+
+def test_model_yukle_dosya_yoksa_kuramsal(tmp_path):
+    m = H.model_yukle(tmp_path / "yok.json")
+    assert m.kuramsal and m.kod == "M3" and m.params == {"K": 180.0, "rho_p": 500.0}
+    h = H.hedef_tahmini(M.PanelGirdisi(320, 0.020, 0.0015, 0.030), m, n=50)
+    assert h.model_hatasi_kaynagi.startswith("yok")
 
 
 def test_excel_ile_kaydedilmis_dosya_okunur(tmp_path):
@@ -188,10 +232,10 @@ def test_excel_ile_kaydedilmis_dosya_okunur(tmp_path):
 
 def test_kalibrasyon_kaynak_uyarisi(tmp_path):
     n, a = sentetik_katalog_yaz(tmp_path / "k")
-    metin = R.calistir(n, a, tmp_path / "c", n_mc=40).read_text(encoding="utf-8")
+    metin = R.calistir(n, a, tmp_path / "c", n_mc=40, model_dosyasi=tmp_path / "m.json").read_text(encoding="utf-8")
     assert "Kalibrasyon tek kaynaktan" in metin            # sentetik katalog tek kaynaklı
     bos_n, bos_a = tmp_path / "bos_n.csv", tmp_path / "bos_a.csv"
     bos_n.write_text(",".join(KT.NUMUNE_SUTUNLARI) + "\n", encoding="utf-8")
     bos_a.write_text(",".join(KT.ALFA_SUTUNLARI) + "\n", encoding="utf-8")
-    metin = R.calistir(bos_n, bos_a, tmp_path / "c2", n_mc=40).read_text(encoding="utf-8")
+    metin = R.calistir(bos_n, bos_a, tmp_path / "c2", n_mc=40, model_dosyasi=tmp_path / "m2.json").read_text(encoding="utf-8")
     assert "kalibrasyon numunesi yok" in metin and "tek kaynaktan" not in metin
