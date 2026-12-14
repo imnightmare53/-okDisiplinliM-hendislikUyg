@@ -182,5 +182,6 @@ Maliyet fiyatları `veri/maliyet.json` dosyasındadır. Şu an ana rapordaki ön
 - Preslenmiş, sitrik asitli odun talaşı için literatürde ses yutma ölçümü bulunamadı. Bu yüzden tahminler aktarım hatasını taşır.
 - Bağlayıcının gözenekleri kapatma etkisi modelde yalnızca bağlayıcının kapladığı katı hacim olarak yer alır.
 - Preslemeyle parçacık yoğunluğunun artması ayrıca modellenmedi. ρ_p ayarı bu etkiyi yalnızca kalibrasyon aralığında karşılar.
+- Kapsam kuralı (sonuçlara bakılmadan, yalnızca girdilerle uygulanır): kuru levha yoğunluğu ağaç türünün yoğunluğuna eşit veya ondan büyükse numune `destek` rolüne alınır; bu numunelerde araç φ ≈ 0 hesaplar ve tahmin üretemez.
 - Kozeny-Carman'daki d, elek boyutundan türetilen temsilî bir boyuttur.
 - `veri/receteler.json` dosyasındaki S1, S2 ve S3 ölçülecek levhalar değil, simülasyon senaryolarıdır.
