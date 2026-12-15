@@ -1,11 +1,17 @@
-"""python -m talas_akustik.literatur [numuneler.csv alfa.csv] [--cikti klasör] [--maliyet maliyet.json] [--model model.json]"""
+"""python -m talas_akustik.literatur [numuneler.csv alfa.csv] [--cikti klasör] [--maliyet maliyet.json] [--model model.json]
+python -m talas_akustik.literatur okuma-birlestir [--klasor veri/literatur]   (grafik okumalarını kataloğa yazar; analiz ÇALIŞMAZ)"""
 
 import argparse
+import sys
 
 from talas_akustik.arayuz.web import konsolu_hazirla
 from talas_akustik.literatur import hedef, katalog, rapor
 
 konsolu_hazirla()
+
+if len(sys.argv) > 1 and sys.argv[1] == "okuma-birlestir":
+    from talas_akustik.literatur import okuma
+    sys.exit(okuma.main(sys.argv[2:]))
 
 p = argparse.ArgumentParser(description="Literatür tabanlı akustik analiz")
 p.add_argument("numuneler", nargs="?", default=katalog.KATALOG_KLASORU / "numuneler.csv")

@@ -40,7 +40,7 @@ KAYNAK_ADI = {"LASH2024": "Lashgari 2024", "BOUB2021": "Boubel 2021",
 
 # Hiç alınmayanlar: KANG2012 ve FUKU2012 (tane boyutu yok, alan zorunlu),
 # BOUB2021 PS1/PS2/PS9 (Excel'de CSV dışı), COTT2023-P (COT-ÇAM olarak zaten var),
-# COTT2023-CC/CF (Excel değerleri yerine aşağıdaki Tablo 5 + μ-BT değerleriyle girilir).
+# COTT2023-CC/CF (Excel değerleri yerine aşağıdaki Tablo 5 değerleriyle girilir).
 ALINMAYAN_KAYNAKLAR = {"KANG2012", "FUKU2012", "COTT2023"}
 
 # ---- Roller (grup kararı) ----
@@ -62,16 +62,20 @@ BOUB_PS4_JCAPL = {"tortuosite": 1.10, "viskoz_uzunluk_um": 100, "isil_uzunluk_um
 KARL_BEKLENEN_ROL = {1: "dis_sinama", 2: "destek", 3: "dis_sinama",
                      4: "destek", 5: "destek", 6: "destek"}
 
-COTTONE_NEM = 0.085  # %7–10 aralığının ortası
+# Nem Tablo 1'den, malzemeye göre (15.12.2026 düzeltmesi; önce %8,5 kullanılmıştı).
+COTTONE_NEM_CAM = 0.07
+COTTONE_NEM_ZEYTIN = 0.10
+COTTONE_KONTROL = "PDF ile Claude karşılaştırdı (Tablo 1, 2, 4, 5 ve metin); ekipten biri onaylamalı."
 
-# Cottone zeytin numuneleri: COT-ÇAM ile aynı kural (Tablo 5 yoğunluğu + μ-BT gözenekliliği).
-# Yoğunluklar nem düzeltmesinden önceki değerlerdir. α: Şekil 8'den tek okuma.
+# Cottone zeytin numuneleri: COT-ÇAM ile aynı kural (Tablo 5 yoğunluğu + Tablo 5 toplam gözenekliliği,
+# yöntem dolayli). μ-BT boşluk oranı (bt_phi) yalnızca notta. Kıvrımlılık (tau) ε0'dan formülle türetilmiş.
+# Yoğunluklar nem düzeltmesinden önceki değerlerdir. α: Şekil 8'den tek okuma (1600 Hz eksik).
 COTTONE_ZEYTIN = [
     dict(numune_id="COT-CC", seri="cottone-CC", malzeme="zeytin budama yongası (Olea europaea), kaba",
-         rho=250.6, rho_tablo1="280±12", phi=0.4887, sigma=1800, tane=(4, 10), bt_kivrim=1.49,
+         rho=250.6, rho_tablo1="280±12", phi=0.737, bt_phi=0.4887, sigma=1800, tane=(4, 10), tau=1.490,
          alfa=[(630, 0.17), (800, 0.25), (1000, 0.39), (1250, 0.59), (2000, 0.60)]),
     dict(numune_id="COT-CF", seri="cottone-CF", malzeme="zeytin budama yongası (Olea europaea), karışık",
-         rho=309.7, rho_tablo1="350±10", phi=0.4647, sigma=6500, tane=(1, 6.5), bt_kivrim=1.631,
+         rho=309.7, rho_tablo1="350±10", phi=0.674, bt_phi=0.4647, sigma=6500, tane=(1, 6.5), tau=1.631,
          alfa=[(315, 0.12), (400, 0.16), (500, 0.21), (630, 0.31), (800, 0.46),
                (1000, 0.70), (1250, 0.92), (2000, 0.70)]),
 ]
@@ -208,21 +212,28 @@ def cottone_satirlari() -> tuple[list[dict], list[list[str]]]:
     numune, alfa = [], []
     for c in COTTONE_ZEYTIN:
         r = bos_satir()
-        rho_kuru = kuru_yogunluk(c["rho"], COTTONE_NEM)
+        rho_kuru = kuru_yogunluk(c["rho"], COTTONE_NEM_ZEYTIN)
         r.update(numune_id=c["numune_id"], kaynak="Cottone 2023", doi="10.61782/fa.2023.1218",
                  tablo_sekil="Tablo 1, 4, 5; Şekil 8", seri=c["seri"], grup="A", rol="dis_sinama",
                  malzeme=c["malzeme"], yapi="gevsek", baglayici="yok",
                  yogunluk_kgm3=sayi(rho_kuru, 1), kalinlik_mm="40",
                  tane_alt_mm=sayi(c["tane"][0]), tane_ust_mm=sayi(c["tane"][1]),
-                 gozeneklilik=sayi(c["phi"]), gozeneklilik_yontem="olculen",
+                 gozeneklilik=sayi(c["phi"]), gozeneklilik_yontem="dolayli",
                  sigma_pa_s_m2=sayi(c["sigma"], 0), sigma_yontem="olculen")
         r["notlar"] = not_birlestir(
             f"Orijinal ρ = {sayi(c['rho'], 1)} kg/m³ (Tablo 5; Tablo 1: {c['rho_tablo1']}), "
-            f"nem u = %8,5 (%7–10 aralığının ortası); ρ_kuru = ρ/(1+u) = {sayi(rho_kuru, 1)}.",
-            "φ μ-BT ile; çözünürlük altı gözenekler sayılmamış olabilir.",
-            f"BT kıvrımlılığı {sayi(c['bt_kivrim'])} (akustik α∞ değil; parametre olarak girilmedi).",
-            "α Şekil 8'den tek okuma; ikinci okuma bekliyor. Grafikte 1600 Hz yok.",
-            KONTROL)
+            f"nem u = %10 (Tablo 1, zeytin); ρ_kuru = ρ/(1+u) = {sayi(rho_kuru, 1)}.",
+            f"φ = {sayi(c['phi'])}: Tablo 5'teki toplam gözeneklilik; yazarlar yığın yoğunluğu / odun "
+            "yoğunluğu oranından hesaplamış (dolayli).",
+            f"μ-BT boşluk oranı {sayi(c['bt_phi'])} kullanılmadı: BT yalnızca merkezdeki referans hacmi "
+            "ölçmüş; duvar kenarındaki daha gözenekli bölge ve yonga içi mikro gözenekler dışarıda kalmış "
+            "(makale Bölüm 3.1 ve 3.2.1). Yazarlar bu yüzden Tablo 5'i kullanıyor.",
+            f"Kıvrımlılık {sayi(c['tau'], 3)} BT'den gelmiyor; yazarlar ε0'dan τ = 1 − 1,6·ln(ε0) formülüyle "
+            "hesaplamış (akustik α∞ değil; parametre olarak girilmedi).",
+            "Tüp çapı verilmemiş; 5700 Hz üst sınırından yaklaşık 35 mm olduğu tahmin ediliyor.",
+            "α: 3 numune × 3 tekrar = 9 ölçümün ortalaması.",
+            "α Şekil 8'den tek okuma; 1600 Hz eksik; iki kişinin yeni okumasıyla değiştirilecek.",
+            COTTONE_KONTROL)
         numune.append(r)
         alfa += [[c["numune_id"], "olcum", str(f), sayi(a)] for f, a in c["alfa"]]
     return numune, alfa
@@ -250,10 +261,10 @@ def cot_cam_kuru(metin: str) -> tuple[str, str | None]:
             if "ρ_kuru" in r["notlar"]:
                 return metin, None
             rho = float(r["yogunluk_kgm3"].replace(",", "."))
-            rho_kuru = kuru_yogunluk(rho, COTTONE_NEM)
+            rho_kuru = kuru_yogunluk(rho, COTTONE_NEM_CAM)
             r["yogunluk_kgm3"] = sayi(rho_kuru, 1)
             r["notlar"] = not_birlestir(
-                r["notlar"], f"Orijinal ρ = {sayi(rho, 1)} kg/m³, nem u = %8,5 (Cottone %7–10 aralığının ortası); "
+                r["notlar"], f"Orijinal ρ = {sayi(rho, 1)} kg/m³, nem u = %7 (Tablo 1, çam); "
                 f"ρ_kuru = ρ/(1+u) = {sayi(rho_kuru, 1)}.")
             satirlar[i] = csv_metni([[r[k] for k in sutunlar]]).removesuffix("\r\n")
             return "\r\n".join(satirlar), f"{sayi(rho, 1)} → {sayi(rho_kuru, 1)}"

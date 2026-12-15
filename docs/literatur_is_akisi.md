@@ -72,10 +72,35 @@ Uydurulmuş bir parametre, aynı numunenin tahmininde girdi olarak kullanılmaz.
 Yalnızca dik gelişli (empedans tüpü) ölçümler kabul edilir. Çınlama odası sonuçları ve NRC değerleri kataloğa girmez.
 
 **Grafikten okunan veriler**
-Eğriler WebPlotDigitizer ile **iki kişi ayrı ayrı** okur. Aradaki fark `okuma_belirsizligi` sütununa yazılır.
+Eğriler WebPlotDigitizer ile **iki kişi ayrı ayrı** okur. Aradaki fark `okuma_belirsizligi` sütununa yazılır. Ayrıntı: aşağıdaki "Grafikten okuma" bölümü.
 
 **Kod testi verisi**
 Makale JCA model eğrisini de veriyorsa, bu eğri `egri=model_jca` olarak ayrıca girilir.
+
+## Grafikten okuma
+
+α eğrisi yalnızca grafikte verilmişse WebPlotDigitizer ile okunur.
+
+1. **Eksenler:** x ekseni (frekans) için **Log Scale** seçilir. Eksen kalibrasyonunda uzak iki etiket kullanılır (ör. 100 Hz ve 5000 Hz).
+2. **Ne okunur:** Yalnızca **ölçüm işaretleri** (nokta, kare, üçgen) okunur. Model eğrileri okunmaz (ör. Cottone 2023 Şekil 8'deki "AM" çizgisi). Makaledeki JCA eğrisi kod testi için gerekiyorsa ayrı girilir (`egri=model_jca`).
+3. **İki kişi, birbirinden bağımsız:** İki kişi aynı grafiği okur ve birbirinin dosyasına bakmaz.
+4. **Dosya adı:** Her okuma **Export → CSV** ile şuraya kaydedilir:
+   `veri/literatur/okumalar/<numune_id>__<okuyan>.csv` (ör. `LASH2024-01__ayse.csv`). Araya **iki** alt çizgi konur. Dosyada iki sütun vardır: frekans ve α. Başlık satırı olabilir. Ayırıcı `,` ya da `;` olabilir; `;` kullanıldığında ondalık virgül de kabul edilir.
+5. **Birleştirme:** Proje kökünde şu komut çalıştırılır (bu komut analizi çalıştırmaz, `veri/model.json` değişmez):
+
+   ```
+   python -m talas_akustik.literatur okuma-birlestir
+   ```
+
+   Komut her okumayı standart 1/3 oktav merkezlerine indirir. Merkezin ±1/6 oktav içinde nokta yoksa o bant boş kalır: aradaki boşluk düz çizgiyle doldurulmaz. Ardından:
+   - Bir bantta iki okumanın farkı 0,05'i geçerse numune birleştirilmez ve "yeniden okunmalı" listesine girer. O bantlar yeniden okunur.
+   - Fark 0,05'i geçmezse, iki okumada da bulunan bantların ortalaması `alfa.csv`'ye yazılır ve eski ölçüm eğrisinin yerine geçer. Ortalama mutlak fark `okuma_belirsizligi` sütununa yazılır.
+   - Numune `numuneler_bekleyen.csv` dosyasındaysa `numuneler.csv`'ye taşınır.
+   - `destek` rolündeki numunelerde tek okuma yeterlidir.
+   - Komut sonra katalog denetimini çalıştırır. Hata çıkarsa hiçbir dosya değişmez ve hata ekrana yazılır.
+
+   Komut en sonda okuma farklarının medyanını verir. Bu değer `analiz.py` dosyasındaki `ESITLIK_TOLERANSI` (0,02) ile karşılaştırılır. Tolerans gerekirse ekip kararıyla değiştirilir; komut bu sabiti değiştirmez.
+6. Okuma dosyaları silinmez ve commit'lenir, çünkü verinin ham kaydıdır.
 
 ## Gruplar ve roller
 
