@@ -206,6 +206,11 @@ Maliyet fiyatları `veri/maliyet.json` dosyasındadır. Şu an ana rapordaki ön
 
 Düzeltme (15.12.2026): ince ayar adımı da arama aralığıyla sınırlandırıldı; önceki sürümde aralık dışına çıkabiliyordu. Aralıklar ve seçim kuralı değişmedi.
 
+Düzeltme (15.12.2026, iç sınama sonuçları görüldükten **sonra** yapıldı): M4'ün ilişki katsayıları (c_t, s, r) artık seri başına bir kez alınıp seriler arasında **geometrik ortalamayla** birleştiriliyor. Önceden numune değerlerinin medyanıydı.
+- Neden: (1) Hava boşluklu satırlar aynı numunenin kopyaları olduğu halde ayrı sayılıyordu (LASH-17 üç, LASH-18 iki kez). (2) s değerleri iki kümeye ayrıldığı için medyan kümeler arasındaki boşluğa düşüyor, seri dışarıda bırakma (LOSO) sınamasında bir seri çıkınca sıçrıyordu. Bu yüzden LOSO'nun 12 tekrarının hepsinde K tam uydurmadan düşük çıkıyordu (3817–5436; tam uydurmada 6378).
+- Bu değişiklik sonuçlar görüldükten sonra yapıldığı için önceden yazılmış bir kural değildir. Eski sonuçlar kayıt altında: M4 seçildi; iç sınama MAE 0,070 (iç sınama 1: 0,051, iç sınama 2: 0,083); K 6378, ρ_p 1148 kg/m³; c_t 4,18, s 0,37, r 1,86 (14 numuneden, medyan).
+- Aralıklar, seçim kuralı ve roller değişmedi. LOSO'da ilişkiler her tekrarda yeniden öğrenilmeye devam ediyor.
+
 ## Bilinen sınırlılıklar
 
 - Preslenmiş, sitrik asitli odun talaşı için literatürde ses yutma ölçümü bulunamadı. Bu yüzden tahminler aktarım hatasını taşır.

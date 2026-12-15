@@ -26,6 +26,7 @@ için tutulur. d, elek boyutundan türetilen temsilî tane boyutudur.
 """
 
 import math
+from collections import defaultdict
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -105,28 +106,52 @@ def jca_iliskilerini_cikar(numuneler) -> JcaIliskileri | None:
 
     Uydurulmuş parametreler burada KULLANILABİLİR: bunlar kalibrasyon verisidir.
     Sınama numunelerine yalnızca ilişkiler (c_t, s, r) taşınır, değerler değil.
+
+    Birleştirme (15.12.2026 düzeltmesi; önceden numune değerlerinin medyanıydı):
+      1. Numuneler (kaynak, seri) çiftine göre gruplanır; her seri her katsayıya bir kez katılır
+         (seri içinde farklı değerler varsa geometrik ortalamaları). Böylece hava boşluklu
+         satırlar gibi aynı numunenin kopyaları ağırlığı çoğaltmaz.
+      2. Seri değerleri geometrik ortalamayla birleştirilir. Medyan, değerler iki kümeye
+         ayrıldığında kümeler arasındaki boşluğa düşüp bir seri çıkınca sıçrayabiliyordu.
+    Geometrik ortalama yalnızca pozitif değerlerle tanımlıdır; pozitif olmayan bir katsayı
+    (ör. α∞ ≤ 1 → c_t ≤ 0) birleştirmeye katılmaz.
     """
-    ct, s, r, phis, sigs = [], [], [], [], []
+    ct, s, r, phis, sigs = defaultdict(list), defaultdict(list), defaultdict(list), [], []
     for n in numuneler:
         if None in (n.gozeneklilik.deger, n.sigma.deger, n.tortuosite.deger, n.viskoz_uzunluk.deger):
             continue
+        seri = (n.kaynak, n.seri)
         phi, sig, a = n.gozeneklilik.deger, n.sigma.deger, n.tortuosite.deger
         if phi < 1 and (1 - phi) > 1e-6:
-            ct.append((a - 1) / ((1 - phi) / (2 * phi)))
-        s.append(n.viskoz_uzunluk.deger / math.sqrt(8 * ETA * a / (sig * phi)))
+            ct[seri].append((a - 1) / ((1 - phi) / (2 * phi)))
+        s[seri].append(n.viskoz_uzunluk.deger / math.sqrt(8 * ETA * a / (sig * phi)))
         if n.isil_uzunluk.deger is not None:
-            r.append(n.isil_uzunluk.deger / n.viskoz_uzunluk.deger)
+            r[seri].append(n.isil_uzunluk.deger / n.viskoz_uzunluk.deger)
         phis.append(phi)
         sigs.append(sig)
-    if len(s) < 2:
+    numune_sayisi = sum(len(v) for v in s.values())
+    if numune_sayisi < 2:
         return None
-    med = lambda x, v: float(np.median(x)) if x else v  # noqa: E731
+
+    def birlestir(gruplar: dict, varsayilan: float) -> float:
+        seri_degerleri = [_geometrik_ortalama(v) for v in gruplar.values()]
+        seri_degerleri = [x for x in seri_degerleri if x is not None]
+        return _geometrik_ortalama(seri_degerleri) or varsayilan
+
+    hepsi = lambda g: [x for v in g.values() for x in v]  # noqa: E731
+    ct_l, s_l, r_l = hepsi(ct), hepsi(s), hepsi(r)
     return JcaIliskileri(
-        c_t=max(med(ct, 1.0), 0.0), s=med(s, 1.0), r=med(r, 2.0), n=len(s),
+        c_t=max(birlestir(ct, 1.0), 0.0), s=birlestir(s, 1.0), r=birlestir(r, 2.0), n=numune_sayisi,
         phi_araligi=(min(phis), max(phis)), sigma_araligi=(min(sigs), max(sigs)),
-        yayilim={"c_t": (min(ct), max(ct)) if ct else None, "s": (min(s), max(s)),
-                 "r": (min(r), max(r)) if r else None},
+        yayilim={"c_t": (min(ct_l), max(ct_l)) if ct_l else None, "s": (min(s_l), max(s_l)),
+                 "r": (min(r_l), max(r_l)) if r_l else None},
     )
+
+
+def _geometrik_ortalama(degerler) -> float | None:
+    """Pozitif değerlerin geometrik ortalaması; pozitif değer yoksa None."""
+    x = [v for v in degerler if v is not None and v > 0 and math.isfinite(v)]
+    return float(math.exp(sum(math.log(v) for v in x) / len(x))) if x else None
 
 
 def gozeneklilik_hesapla(girdi, tur: str, rho_p: float | None) -> float:
