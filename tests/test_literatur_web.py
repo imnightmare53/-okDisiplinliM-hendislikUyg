@@ -326,3 +326,22 @@ def test_model_kutusu_rapor_sayfasinda_tablonun_ustunde(ortam, tani):
     kutu = sayfa.index("Model nasıl çalışıyor?")
     assert sayfa.index("3. Kalibrasyon ve sınama") < kutu < sayfa.index("<table>", sayfa.index("3. Kalibrasyon"))
     assert (KIP_NOTU in sayfa) == bool(tani)
+
+
+def test_model_kutusunda_ne_zaman_guvenilir(ortam):
+    """Literatür sayfasındaki kutu: sınırlar model.json'dan, rapordaki Geçerlilik bölümüne bağlantı."""
+    from talas_akustik.arayuz.web import gecerlilik_metni
+    from talas_akustik.literatur import analiz as A
+    from talas_akustik.literatur import hedef as H
+    from talas_akustik.literatur import katalog as KT
+    from tests.sentetik_literatur import sentetik_katalog_yaz
+    istemci, klasor = ortam
+    istemci.post("/literatur/kaydet", data=FORM)
+    sayfa = html(istemci.get("/literatur"))
+    assert "Ne zaman güvenilir?" in sayfa and "Analiz çalıştırılınca sınırlar burada gösterilir." in sayfa
+    n, a = sentetik_katalog_yaz(klasor.parent / "sentetik")
+    model = H.KayitliModel.secimden(A.tum_modelleri_calistir(KT.katalog_oku(n, a)), numune_sayisi=1)
+    model.json_yaz(klasor.parent / "model.json")
+    sayfa = html(istemci.get("/literatur"))
+    beklenen = gecerlilik_metni(H.model_yukle(klasor.parent / "model.json"))
+    assert beklenen and beklenen in sayfa and 'href="/rapor#gecerlilik"' in sayfa

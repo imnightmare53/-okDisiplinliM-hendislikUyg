@@ -134,12 +134,69 @@ def tablolar(sonuc: list[Sonuc]) -> list[str]:
     for durum in dict.fromkeys(r.durum for r in sonuc):
         for ad, g in grup_ozeti(sonuc, durum).items():
             s.append(f"| {ad} | {durum} | {g['n']} | {_f(g['mae'])} | {_f(g['yanlilik'])} |")
+    return s + bant_yanlilik_tablosu(sonuc)
+
+
+def bant_yanlilik_tablosu(sonuc: list[Sonuc]) -> list[str]:
+    """Ana durumda (a1) grup başına bant yanlılığı (tahmin − ölçüm)."""
     oz = grup_ozeti(sonuc)
-    s += [f"\n### Bant bazında yanlılık (tahmin − ölçüm), {ANA_DURUM}\n",
-          "| Frekans (Hz) | " + " | ".join(oz) + " |", "|---|" + "---|" * len(oz)]
+    s = [f"\n### Bant bazında yanlılık (tahmin − ölçüm), {ANA_DURUM}\n",
+         "| Frekans (Hz) | " + " | ".join(oz) + " |", "|---|" + "---|" * len(oz)]
     for f in BANTLAR:
         s.append(f"| {f} | " + " | ".join(_f(g["bant"][f]) for g in oz.values()) + " |")
     return s
+
+
+def rapor_tablosu(sonuc: list[Sonuc]) -> list[str]:
+    """Ana durum (a1): iki ayrı ölçüt yan yana — ᾱ farkı (500–2000 Hz ortalaması) ve bant bazında MAE."""
+    s = ["| Numune | Kapsam | ᾱ ölçülen | ᾱ tahmin | ᾱ farkı | Bant MAE (250–2000 Hz) | Bant yanlılığı | "
+         "MC P5–P95 | ᾱ aralıkta |",
+         "|---|---|---|---|---|---|---|---|---|"]
+    for r in (x for x in sonuc if x.durum == ANA_DURUM):
+        s.append(f"| {r.numune_id} | {r.kapsam} | {_f(r.ort_olcum)} | {_f(r.ort_tahmin)} | {_f(r.fark)} | {_f(r.mae)} | "
+                 f"{_f(r.yanlilik)} | {f'{_f(r.mc[0])}–{_f(r.mc[2])}' if r.mc else '—'} | "
+                 f"{'evet' if r.aralikta else 'hayır'} |")
+    return s
+
+
+def ana_test(sonuc: list[Sonuc]) -> list[Sonuc]:
+    """Ana durumda (a1) kapsam içindeki numuneler (ana test)."""
+    return [r for r in sonuc if r.durum == ANA_DURUM and r.kapsam == "kapsam_ici"]
+
+
+def _egri_tutmadi(sonuc: list[Sonuc]) -> bool:
+    """Ana testte bant MAE'si 'iyi' eşiğinin (0,10) üstünde mi?"""
+    ici = ana_test(sonuc)
+    return bool(ici) and float(np.mean([r.mae for r in ici])) >= 0.10
+
+
+def egri_metni(sonuc: list[Sonuc]) -> str | None:
+    """ᾱ ile bant bazında eğri şeklinin ayrımı; sayılar hesaplanan sonuçtan."""
+    ici = ana_test(sonuc)
+    if not ici:
+        return None
+    farklar = [r.fark for r in ici]
+    adi = _SAYI_ADI.get(len(ici), str(len(ici)))
+    hepsi = all(r.aralikta for r in ici)
+    mae = float(np.mean([r.mae for r in ici]))
+    c = [f"Kapsam içindeki {adi} levhada 500–2000 Hz ortalama yutma (ᾱ) "
+         + ((f"iyi tahmin edilmiştir (fark {_f(min(farklar))}–{_f(max(farklar))}; "
+             f"{'üçü de' if len(ici) == 3 else 'hepsi'} %90 aralığında)." if len(ici) > 1
+             else f"iyi tahmin edilmiştir (fark {_f(farklar[0])}; %90 aralığında).") if hepsi
+            else f"için fark {_f(min(farklar))}–{_f(max(farklar))}; {sum(bool(r.aralikta) for r in ici)} levha "
+                 "%90 aralığında.")]
+    bant = grup_ozeti(sonuc)[GRUPLAR[0]]["bant"]
+    dusuk = all(bant[f] < 0 for f in (400, 500, 630))
+    yuksek = all(bant[f] > 0 for f in (1000, 1250, 1600))
+    c.append(f"{'Ancak b' if hepsi else 'B'}ant bazında ortalama mutlak hata {_f(mae)} düzeyindedir"
+             + (": model 400–630 Hz'de yutmayı düşük, 1000–1600 Hz'de yüksek tahmin etmiş, yani yutma tepesini "
+                "ölçülenden daha yüksek frekansa yerleştirmiştir." if dusuk and yuksek else "."))
+    if hepsi and dusuk and yuksek:
+        c.append("İki hata ortalamada birbirini götürdüğü için ᾱ doğru çıkmaktadır.")
+        c.append("Olası bir neden, doğrulama numunesinin ortasındaki yoğun yapıştırıcı hattıdır (≈650 kg/m³); "
+                 "bu hat bir kütle gibi davranarak yutma tepesini düşük frekansa çekmiş olabilir. "
+                 "Bu açıklama ölçüm görüldükten sonra önerilmiştir ve sınanmamıştır.")
+    return " ".join(c)
 
 
 # Kayıtlı tahmin setleri: ad → tahminin kaydedildiği commit ve rapor metni için ayrıntılar.
@@ -165,12 +222,22 @@ def kayitlari_degerlendir(katalog: dict, klasor: Path) -> dict:
 def rapor_bolumu(ad: str, sonuc: list[Sonuc]) -> list[str]:
     """rapor.md 'Bağımsız doğrulama' bölümü: kısa tablo ve sonuç cümleleri (ölçüte göre kurulur)."""
     k = KAYITLAR[ad]
+    s = [f"**{k['kaynak']}** (`veri/literatur/dogrulama/{ad}_kural.md`, sonuç: `{ad}_sonuc.md`). Ana durum {ANA_DURUM}; "
+         "MAE ve yanlılık 250–2000 Hz bantlarında, ᾱ 500–2000 Hz; MC aralığı ana kip, %90 (P5–P95).\n"]
+    s += rapor_tablosu(sonuc)
+    s += ["\nᾱ farkı ve bant MAE'si ayrı ölçütlerdir: ilki 500–2000 Hz ortalamasının hatası, ikincisi her bandın "
+          "mutlak hatasının ortalamasıdır (250–2000 Hz).", "\n" + " ".join(ozet_cumleleri(ad, sonuc))]
+    s += bant_yanlilik_tablosu(sonuc)
+    m = egri_metni(sonuc)
+    return s + (["\n" + m] if m else [])
+
+
+def ozet_cumleleri(ad: str, sonuc: list[Sonuc]) -> list[str]:
+    """Kayıt, ᾱ aralığı, kapsam dışı grup ve kaynak cümleleri."""
+    k = KAYITLAR[ad]
     ana = [r for r in sonuc if r.durum == ANA_DURUM]
     ici = [r for r in ana if r.kapsam == "kapsam_ici"]
     disi = [r for r in ana if r.kapsam != "kapsam_ici"]
-    s = [f"**{k['kaynak']}** (`veri/literatur/dogrulama/{ad}_kural.md`, sonuç: `{ad}_sonuc.md`). Ana durum {ANA_DURUM}; "
-         "MAE ve yanlılık 250–2000 Hz bantlarında, ᾱ 500–2000 Hz; MC aralığı ana kip, %90 (P5–P95).\n"]
-    s += kisa_tablo(sonuc)
     c = [f"Tahminler ölçüm eğrileri okunmadan önce kaydedilmiştir (commit {k['commit']})."]
     if ici:
         icinde = sum(bool(r.aralikta) for r in ici)
@@ -185,17 +252,23 @@ def rapor_bolumu(ad: str, sonuc: list[Sonuc]) -> list[str]:
         else:
             c.append(f"Kapsam dışındaki {k['kapsam_disi_ad']} ᾱ farkının ortalaması {_f(fark)}'tir.")
     c.append(f"Kaynak tek bir çalışma ve farklı bir malzemedir ({k['malzeme']}).")
-    return s + ["\n" + " ".join(c)]
+    return c
 
 
 def sinirlilik_maddesi(kayitlar: dict) -> str | None:
     """Sınırlılıklar için kapsam içi bağımsız doğrulama özeti; kayıt yoksa None."""
     if not kayitlar:
         return None
-    n = sum(1 for s in kayitlar.values() for r in s if r.durum == ANA_DURUM and r.kapsam == "kapsam_ici")
+    ici = [r for s in kayitlar.values() for r in ana_test(s)]
     kaynak = ", ".join(f"{KAYITLAR[a]['kaynak']}, {KAYITLAR[a]['malzeme']}" for a in kayitlar)
     tek = "tek kaynak" if len(kayitlar) == 1 else f"{len(kayitlar)} kaynak"
-    return f"Kapsam içi bağımsız doğrulama: {tek}, {n} numune ({kaynak})"
+    madde = f"Kapsam içi bağımsız doğrulama: {tek}, {len(ici)} levha ({kaynak})"
+    yargi = []
+    if ici and all(r.aralikta for r in ici):
+        yargi.append("ᾱ iyi tahmin edildi")
+    if any(_egri_tutmadi(s) for s in kayitlar.values()):
+        yargi.append("bant bazında eğri şekli tutmadı")
+    return madde + (f"; {', '.join(yargi)}" if yargi else "") + "."
 
 
 def sha_dogrula(klasor: Path, ad: str) -> tuple[str, bool]:
@@ -220,5 +293,5 @@ def sonuc_md(ad: str, sonuc: list[Sonuc], klasor: Path) -> str:
          "ana test; 300 grubu kapsam dışı, ek test). b1/b2 (18 mm) kalınlık yüzünden reçete kapsamı dışındadır; "
          "tabloda o durumun kendi kapsamı yazılıdır.\n"]
     s += tablolar(sonuc)
-    s += ["\n## Rapor özeti\n"] + rapor_bolumu(ad, sonuc)[1:]
+    s += ["\n## Rapor özeti\n"] + kisa_tablo(sonuc) + ["\n" + " ".join(ozet_cumleleri(ad, sonuc))]
     return "\n".join(s) + "\n"

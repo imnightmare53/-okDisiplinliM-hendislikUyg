@@ -464,3 +464,43 @@ def test_teknik_foyde_kapsam_satiri(ortam, ayarli_model):
     assert "reçete dışı: hava boşluğu" in sayfa                 # 50 ve 100 mm montajları
     md = istemci.get("/teknik-foy.md?recete=S1").get_data(as_text=True)
     assert "- Kapsam (30 mm boşluk): kapsam içi" in md and "| Kapsam |" in md
+
+
+# ---------------- Geçerlilik: eğri notu ve "Ne zaman güvenilir?" ----------------
+
+from talas_akustik.arayuz.web import EGRI_NOTU, gecerlilik_metni  # noqa: E402
+
+
+def test_egri_notu_simulasyon_ve_foyde(ortam):
+    istemci, *_ = ortam
+    sim = istemci.get("/?recete=S1&hesapla=1")
+    s = html(sim)
+    assert EGRI_NOTU in s and s.index("Ses yutma katsayısının frekansa göre tahmini") < s.index(EGRI_NOTU)
+    assert 'class="hedef-kutusu' in s and "ortalama α =" in metin(sim)          # hedef kutusu ve ᾱ yerinde
+    foy = html(istemci.get("/teknik-foy?recete=S1"))
+    assert EGRI_NOTU in foy and foy.index("Dört montaj için beklenen ses yutma eğrileri") < foy.index(EGRI_NOTU)
+    md = istemci.get("/teknik-foy.md?recete=S1").get_data(as_text=True)
+    assert EGRI_NOTU in md and md.index("## Montaja göre") < md.index(EGRI_NOTU) < md.index("## Malzeme")
+
+
+def test_ne_zaman_guvenilir_model_jsondan(ortam, ayarli_model):
+    istemci, _, klasor = ortam
+    ayarli_model.json_yaz(klasor / "model.json")
+    beklenen = gecerlilik_metni(H.model_yukle(klasor / "model.json"))
+    r = ayarli_model.kapsam["recete"]
+    assert f"kalınlık {r['kalinlik'][0]*1000:g}–{r['kalinlik'][1]*1000:g} mm" in beklenen
+    assert "φ " in beklenen and "σ " in beklenen
+    (klasor / "cikti").mkdir()
+    (klasor / "cikti" / "rapor.md").write_text("# R\n\n## 3. Kalibrasyon ve sınama\n\n## 4. Geçerlilik aralığı\n\nx\n",
+                                               encoding="utf-8")
+    sayfa = html(istemci.get("/rapor"))        # literatür sayfası: test_literatur_web.py
+    assert "Ne zaman güvenilir?" in sayfa and beklenen in sayfa and 'href="/rapor#gecerlilik"' in sayfa
+    assert '<h2 id="gecerlilik">4. Geçerlilik aralığı</h2>' in sayfa
+
+
+def test_ne_zaman_guvenilir_kuramsal_modelde_sayisiz(ortam):
+    istemci, _, klasor = ortam
+    (klasor / "cikti").mkdir()
+    (klasor / "cikti" / "rapor.md").write_text("# R\n\n## 3. Kalibrasyon ve sınama\n", encoding="utf-8")
+    sayfa = html(istemci.get("/rapor"))
+    assert "Ne zaman güvenilir?" in sayfa and "Analiz çalıştırılınca sınırlar burada gösterilir." in sayfa

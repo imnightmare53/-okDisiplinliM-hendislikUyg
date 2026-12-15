@@ -23,4 +23,10 @@
 
   <p>İki kipin hatası karşılaştırılarak hatanın nereden geldiği bulunur. Ölçülen kipi iyi, tarif kipi kötüyse akustik formül çalışıyor; sorun φ ve σ'nın tahmininde. İkisi de kötüyse akustik formül de yetersizdir.</p>
   {% if kip_notu %}<p>{{ kip_notu }}</p>{% endif %}
+
+  <h3 class="ne-zaman">Ne zaman güvenilir?</h3>
+  <p>{% if gecerlilik %}Kalibrasyon verisinin kapsadığı aralıkta: {{ gecerlilik }}.{% else %}Analiz çalıştırılınca sınırlar burada gösterilir.{% endif %}
+    Bağlı, tanecikli ve kalınlık boyunca yaklaşık homojen levhalar, organik bağlayıcı varsayılır. Model ortalama yutma (ᾱ, 500–2000 Hz)
+    ve hedef kararı için kullanılabilir; frekansa göre eğri şekli bağımsız doğrulamada tutmamıştır.
+    Ayrıntılar: <a href="{{ url_for('rapor') }}#gecerlilik">Rapor → Geçerlilik aralığı</a>.</p>
 </details>

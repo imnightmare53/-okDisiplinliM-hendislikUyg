@@ -96,6 +96,121 @@ def _kapsam_ozeti(model: H.KayitliModel) -> list[str]:
     return s
 
 
+MALZEME_KOSULLARI = (
+    "Bağlı, tanecikli levha; gevşek dolgu ve lifli malzemeler kapsam dışı (dış sınama: Boubel).",
+    "Organik, hafif bağlayıcı; mineral bağlayıcılar (çimento vb.) kapsam dışı.",
+    "Kalınlık boyunca yaklaşık homojen yoğunluk; yüzeyi yoğunlaşmış ya da içinde yoğun ara katman bulunan levhalarda "
+    "tahmin güvenilmez olabilir (Pépin 300 grubu ve yapıştırıcı hattı).",
+    "Yassı parçacıklarda tane boyu olarak en küçük boyut (genişlik) kullanılmalı (Pépin: genişlik ile "
+    "uzunluk-genişlik geometrik ortalaması karşılaştırması).",
+    "σ tane boyundan Kozeny-Carman ile hesaplanır; bağlayıcı veya presleme σ'yı belirliyorsa tahmin güvenilmezdir. "
+    "Ölçülmüş φ ve σ varsa ölçülen kip tercih edilmeli.",
+)
+GECERLILIK_NOTU = ("Model, ortalama yutma (ᾱ) ve hedef kararı için kullanılabilir. Frekansa göre ayrıntılı tasarım "
+                   "(hangi bantta ne kadar yutar) için bağımsız doğrulamada güvenilir bulunmamıştır.")
+IC_ROLLER = ("ic_sinama_1", "ic_sinama_2")
+
+
+def _belirleyenler(degerler: dict, hedef: float) -> str:
+    """Sınır değerini veren numune(ler); çoksa ilk üçü ve kalan sayısı."""
+    ad = sorted(i for i, v in degerler.items() if np.isclose(v, hedef, rtol=1e-9, atol=0))
+    return ", ".join(ad) if len(ad) <= 3 else f"{', '.join(ad[:3])} ve {len(ad) - 3} numune daha"
+
+
+def _ort_fark(h) -> float:
+    """ᾱ (500–2000 Hz) farkı, tahmin − ölçüm."""
+    s = (h.frekanslar >= 500) & (h.frekanslar <= 2000)
+    return float(np.mean(h.tahmin[s]) - np.mean(h.olcum[s]))
+
+
+def _fark_ozeti(farklar: list[float]) -> str:
+    if not farklar:
+        return "—"
+    return (f"ort. mutlak fark {_f(float(np.mean(np.abs(farklar))))}; fark {_f(min(farklar))} … {_f(max(farklar))} "
+            f"(n = {len(farklar)})")
+
+
+def _gecerlilik_bolumu(katalog: dict, secim, model: H.KayitliModel, dogrulamalar: dict) -> list[str]:
+    """Geçerlilik aralığı: sayısal sınırlar (model.json → kapsam), malzeme koşulları, beklenen hata, istisnalar."""
+    s = ["\n## 4. Geçerlilik aralığı\n"]
+    k = model.kapsam or {}
+    if k.get("recete"):
+        kal = [katalog[i] for i in k.get("numuneler", []) if i in katalog]
+        r = k["recete"]
+        s += ["### Sayısal sınırlar\n",
+              f"Değerler `model.json` → `kapsam` alanından ({len(kal)} kalibrasyon numunesi); sınır birebir, pay yok.\n",
+              "| Değişken | Alt sınır | Belirleyen | Üst sınır | Belirleyen | Not |", "|---|---|---|---|---|---|"]
+        kaynak_say = {}
+        for n in kal:
+            kaynak_say[n.kaynak] = kaynak_say.get(n.kaynak, 0) + 1
+        for a, ad, carpan, bas in (("yogunluk", "Yoğunluk (kg/m³)", 1, 1), ("kalinlik", "Kalınlık (mm)", 1000, 0),
+                                   ("tane_boyutu", "Tane boyu (mm)", 1000, 2), ("hava_boslugu", "Hava boşluğu (mm)", 1000, 0)):
+            d = {n.numune_id: getattr(n, a) for n in kal}
+            not_ = ""
+            if a == "yogunluk" and kaynak_say:
+                ana = max(kaynak_say, key=kaynak_say.get)
+                ana_min = min(n.yogunluk for n in kal if n.kaynak == ana)
+                alttakiler = sorted(n.numune_id for n in kal if n.yogunluk < ana_min)
+                if alttakiler:
+                    not_ = (f"Alt sınır {'tek numuneden' if len(alttakiler) == 1 else f'{len(alttakiler)} numuneden'} "
+                            f"({', '.join(alttakiler)}); kalibrasyon verisinin çoğu {_f(ana_min, 1)}–{_f(r[a][1], 1)} "
+                            "kg/m³ aralığında")
+            s.append(f"| {ad} | {_f(r[a][0] * carpan, bas)} | {_belirleyenler(d, r[a][0])} | {_f(r[a][1] * carpan, bas)} | "
+                     f"{_belirleyenler(d, r[a][1])} | {not_} |")
+        m = k.get("model")
+        if m and model.kod in H.MODEL_KAPSAMLI:
+            tanim = M.MODELLER[model.kod]
+            ara = {n.numune_id: M.ara_degerler(n, tanim, model.params, "recete") for n in kal}
+            phi = {i: v[0] for i, v in ara.items()}
+            sig = {i: v[1] for i, v in ara.items()}
+            s.append(f"| φ ({model.kod}, tariften) | {_f(m['phi'][0])} | {_belirleyenler(phi, m['phi'][0])} | "
+                     f"{_f(m['phi'][1])} | {_belirleyenler(phi, m['phi'][1])} | {m['kaynak']} |")
+            s.append(f"| σ (Pa·s/m², tariften) | {m['sigma'][0]:.0f} | {_belirleyenler(sig, m['sigma'][0])} | "
+                     f"{m['sigma'][1]:.0f} | {_belirleyenler(sig, m['sigma'][1])} | Kozeny-Carman |")
+    s += ["\n### Malzeme koşulları\n"] + [f"- {x}" for x in MALZEME_KOSULLARI]
+
+    # Beklenen hata: ᾱ ve bant bazında eğri ayrı satır
+    ms = secim.sonuclar.get(model.kod)
+    hatalar = [h for h in (ms.hatalar if ms else []) if np.isfinite(h.mae)]
+    ic = [_ort_fark(h) for h in hatalar if h.rol in IC_ROLLER]
+    dis = [_ort_fark(h) for h in hatalar if h.rol == "dis_sinama"]
+    s += ["\n### Beklenen hata\n",
+          "| Ölçüt | İç sınama | " + " | ".join(f"Bağımsız doğrulama ({DG.KAYITLAR[a]['kaynak']}, kapsam içi, "
+                                               f"{DG.ANA_DURUM})" for a in dogrulamalar)
+          + (" | " if dogrulamalar else "") + "Dış sınama |",
+          "|---|---|" + "---|" * len(dogrulamalar) + "---|"]
+    s.append("| ᾱ (500–2000 Hz ortalaması) | " + _fark_ozeti(ic) + " | "
+             + "".join(_fark_ozeti([r.fark for r in DG.ana_test(v)]) + " | " for v in dogrulamalar.values())
+             + _fark_ozeti(dis) + " |")
+    s.append("| Bant bazında eğri (250–2000 Hz MAE) | "
+             + (_f(model.ic_mae) if model.ic_mae is not None else "—") + " | "
+             + "".join(_f(DG.grup_ozeti(v)[DG.GRUPLAR[0]]["mae"]) + " | " if DG.ana_test(v) else "— | "
+                       for v in dogrulamalar.values())
+             + (_f(model.dis_mae) if model.dis_mae is not None else "—") + " |")
+    s.append(f"\nKaynaklar: ᾱ farkları seçilen modelin ({model.kod}) sınama sonuçlarından ve bağımsız doğrulama "
+             "sonucundan hesaplandı; bant MAE'leri iç ve dış sınama için `model.json` (ic_mae, dis_mae), bağımsız "
+             "doğrulama için ana test ortalaması.")
+    s.append("\n" + GECERLILIK_NOTU)
+
+    # Bilinen istisnalar: iç sınamada seçilen model M0'dan kötü
+    s.append("\n### Bilinen istisnalar\n")
+    m0 = secim.sonuclar.get("M0")
+    if not ms or not m0:
+        s.append("M0 sonucu olmadığı için karşılaştırılamadı.")
+        return s
+    m0_mae = {h.numune_id: h.mae for h in m0.hatalar if h.rol in IC_ROLLER}
+    kotu = [(h, m0_mae[h.numune_id]) for h in hatalar
+            if h.rol in IC_ROLLER and h.numune_id in m0_mae and h.mae > m0_mae[h.numune_id]]
+    if not kotu:
+        s.append(f"İç sınamada seçilen modelin ({model.kod}) ortalama eğriden (M0) kötü olduğu numune yok.")
+        return s
+    s += [f"İç sınamada seçilen modelin ({model.kod}) ortalama eğriden (M0) daha kötü olduğu numuneler "
+          "(250–2000 Hz MAE):\n",
+          f"| Numune | Rol | MAE {model.kod} | MAE M0 |", "|---|---|---|---|"]
+    s += [f"| {h.numune_id} | {h.rol} | {_f(h.mae)} | {_f(m)} |" for h, m in sorted(kotu, key=lambda x: x[0].numune_id)]
+    return s
+
+
 def _kip_karsilastirmasi(kipli) -> list[str]:
     """S1–S3 için üç hata kipi yan yana."""
     s = ["\n### Model hatası kipleri: S1–S3 (t 20 mm, d 1,5 mm, D 30 mm, %20 sitrik asit)\n",
@@ -227,13 +342,20 @@ def calistir(numune_dosyasi=KT.KATALOG_KLASORU / "numuneler.csv", alfa_dosyasi=K
     for u in secim.uyarilar:
         s.append(f"\n> ⚠ {u}")
 
-    # Aşama 8–10
-    kapsam_sayisi = None
+    kayitli = None
     if secim.secilen and secim.secilen != "M0":
         # Doğrulama numuneleri sayılmaz: eklenmeleri model.json'u değiştirmemeli.
         kayitli = H.KayitliModel.secimden(
             secim, numune_sayisi=sum(1 for n in katalog.values() if n.rol != "dogrulama"))
         kayitli.json_yaz(model_dosyasi)
+    dogrulamalar = DG.kayitlari_degerlendir(katalog, Path(numune_dosyasi).parent / "dogrulama")
+    if kayitli:
+        # Geçerlilik aralığı: sınırlar ve hatalar yazılan model.json'dan okunur.
+        s += _gecerlilik_bolumu(katalog, secim, H.KayitliModel.json_oku(model_dosyasi), dogrulamalar)
+
+    # Aşama 8–10
+    kapsam_sayisi = None
+    if kayitli:
         mg = ML.maliyet_girdilerini_oku(Path(maliyet_dosyasi)) if Path(maliyet_dosyasi).exists() else None
         kipli = H.senaryo_kipleri(secim, n=n_mc, maliyet_girdileri=mg)
         sen = H.sirala([k[H.ANA_KIP] for k in kipli])
@@ -267,7 +389,7 @@ def calistir(numune_dosyasi=KT.KATALOG_KLASORU / "numuneler.csv", alfa_dosyasi=K
                     a = x.ort_p5_p50_p95_toplam
                     satir += [round(a[1], 3), round(a[0], 3), round(a[2], 3), round(x.p_akustik, 3), round(x.kirpilan_oran, 3)]
                 w.writerow(satir + _kapsam_sutunlari(k[H.ANA_KIP]))
-        s.append(f"\n## 4. Hedef panel senaryoları ({len(sen)} senaryo, model {secim.secilen})\n")
+        s.append(f"\n## 5. Hedef panel senaryoları ({len(sen)} senaryo, model {secim.secilen})\n")
         if sen:
             s.append(f"**Ana sonuç: model hatası kipi \"{H.ANA_KIP}\"** ({sen[0].model_hatasi_kaynagi}). "
                      "ᾱ: 500–2000 Hz yedi bandın eşit ağırlıklı ortalaması; model hatası ᾱ'dan çıkarılır, "
@@ -297,8 +419,7 @@ def calistir(numune_dosyasi=KT.KATALOG_KLASORU / "numuneler.csv", alfa_dosyasi=K
             for ad, lo, hi, fark in ML.tornado(mg, "sitrik_asit", ref.yogunluk, ref.kalinlik, ref.baglayici_orani):
                 s.append(f"- {ad}: {lo:.0f}–{hi:.0f} TL/m² (fark {fark:.0f})")
 
-    dogrulamalar = DG.kayitlari_degerlendir(katalog, Path(numune_dosyasi).parent / "dogrulama")
-    s.append("\n## 5. Sınırlılıklar\n")
+    s.append("\n## 6. Sınırlılıklar\n")
     if kapsam_sayisi is not None:
         s.append(f"- {kapsam_sayisi[1]} senaryodan {_iyelik(kapsam_sayisi[0])} kapsam içinde; diğerleri ekstrapolasyondur "
                  "(kapsam tanımı §4'te).")
@@ -307,12 +428,16 @@ def calistir(numune_dosyasi=KT.KATALOG_KLASORU / "numuneler.csv", alfa_dosyasi=K
     s.append("- Kozeny-Carman'da d, elek boyutundan türetilen temsilî boyuttur; yassı tanelerde akışı belirleyen boyut daha küçüktür.")
     s.append("- Presleme ile parçacık yoğunluğunun artması ayrı modellenmemiştir; ρ_p ayarı bunu yalnızca kalibrasyon aralığında karşılar.")
     madde = DG.sinirlilik_maddesi(dogrulamalar)
-    s.append(f"- {madde}; " if madde else "- Kalibrasyon kapsamına giren bağımsız dış sınama verisi yoktur; ")
-    s[-1] += ("model Lashgari benzeri bağlı levhalarda doğrulanmıştır. Farklı malzemelere aktarımda hata ≈ 0,2'dir "
-              "(dış sınama MAE).")
+    if madde:
+        s.append(f"- {madde}")
+        s.append("- Model Lashgari benzeri bağlı levhalarda doğrulanmıştır. Farklı malzemelere aktarımda hata ≈ 0,2'dir "
+                 "(dış sınama MAE).")
+    else:
+        s.append("- Kalibrasyon kapsamına giren bağımsız dış sınama verisi yoktur; model Lashgari benzeri bağlı "
+                 "levhalarda doğrulanmıştır. Farklı malzemelere aktarımda hata ≈ 0,2'dir (dış sınama MAE).")
     s.append("- Kapsam tanımı (yoğunluk, kalınlık, tane boyu) malzeme biçimini (bağlı levha / gevşek dolgu) içermez.")
     if dogrulamalar:
-        s.append("\n## 6. Bağımsız doğrulama\n")
+        s.append("\n## 7. Bağımsız doğrulama\n")
         for ad, sonuc in dogrulamalar.items():
             s += DG.rapor_bolumu(ad, sonuc)
     (cikti / "rapor.md").write_text("\n".join(s) + "\n", encoding="utf-8")

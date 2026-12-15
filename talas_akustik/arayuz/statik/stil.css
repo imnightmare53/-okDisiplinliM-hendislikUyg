@@ -190,3 +190,7 @@ details.model-nasil table.dar { min-width: 0; }
   .ok-isaret::after { right: auto; top: auto; left: -6px; bottom: -1px;
     border-top: 8px solid var(--yazi-2); border-left: 5.5px solid transparent; border-right: 5.5px solid transparent; border-bottom: 0; }
 }
+
+/* ---------- Geçerlilik: "Ne zaman güvenilir?" ve eğri notu ---------- */
+details.model-nasil h3.ne-zaman { font-size: 1rem; margin: 1em 0 .3em; }
+.egri-notu { margin-top: .2em; font-style: italic; }

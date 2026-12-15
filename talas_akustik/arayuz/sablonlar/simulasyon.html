@@ -109,6 +109,7 @@
 
       <!-- 2. Ses yutma grafiği -->
       <img class="grafik yazdirma" src="{{ sonuc.grafik }}" alt="Ses yutma katsayısının frekansa göre tahmini">
+      <p class="kucuk egri-notu yazdirma">{{ egri_notu }}</p>
       <p class="kucuk yazdirma">Model: {{ m.kod }} · {{ m.ad }}
         {% if m.kuramsal %}(kuramsal){% elif m.loso %}(analiz {{ m.tarih[:10] }}, {{ m.numune_sayisi }} numune){% else %}(elle ayarlandı){% endif %}
         · K = {{ m.params.K|binlik }}{% if 'rho_p' in m.params and m.kod != 'M1' %} · ρ_p = {{ m.params.rho_p|binlik }} kg/m³{% endif %}

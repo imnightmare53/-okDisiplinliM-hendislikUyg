@@ -217,6 +217,26 @@ def kapsam_aciklamasi(kapsam: dict | None, model: H.KayitliModel) -> str | None:
     return metin
 
 
+EGRI_NOTU = "Eğrinin şekli bağımsız doğrulamada tutmamıştır; güvenilir sonuç 500–2000 Hz ortalamasıdır (ᾱ)."
+
+
+def gecerlilik_metni(model: H.KayitliModel) -> str | None:
+    """"Ne zaman güvenilir?" paragrafının sayısal kısmı; sınırlar model.json → kapsam. Kayıt yoksa None."""
+    k = getattr(model, "kapsam", None)
+    if model.kuramsal or not k or not k.get("recete"):
+        return None
+    r = k["recete"]
+    metin = (f"yoğunluk {binlik(r['yogunluk'][0])}–{binlik(r['yogunluk'][1])} kg/m³, "
+             f"kalınlık {r['kalinlik'][0]*1000:g}–{r['kalinlik'][1]*1000:g} mm, "
+             f"tane boyu {tr(r['tane_boyutu'][0]*1000)}–{tr(r['tane_boyutu'][1]*1000)} mm, "
+             f"hava boşluğu {r['hava_boslugu'][0]*1000:g}–{r['hava_boslugu'][1]*1000:g} mm")
+    m = k.get("model")
+    if m and model.kod in H.MODEL_KAPSAMLI:
+        metin += (f"; φ {tr(m['phi'][0], 3)}–{tr(m['phi'][1], 3)}, "
+                  f"σ {binlik(m['sigma'][0])}–{binlik(m['sigma'][1])} Pa·s/m² ({model.kod})")
+    return metin
+
+
 def temkinli_var(model: H.KayitliModel) -> bool:
     """Temkinli kip yalnızca analizde dış sınama hatalarıyla kurulduysa gösterilir."""
     k = model.hata_kipleri.get("temkinli") if model.hata_kipleri else None
@@ -260,11 +280,15 @@ def create_app(ayarlar: dict | None = None) -> Flask:
         app.config.update(ayarlar)
 
     app.jinja_env.filters.update(tr=tr, binlik=binlik, insan_dili=insan_dili, yuzde=yuzde, sayi=sayi)
+    app.jinja_env.globals["egri_notu"] = EGRI_NOTU
     literatur_web.kaydet(app)       # LITERATUR_*, MALIYET_DOSYASI, MODEL_DOSYASI varsayılanları
 
     @app.context_processor
     def ortak():
-        return {"menu": MENU, "aktif": request.endpoint}
+        veri = {"menu": MENU, "aktif": request.endpoint}
+        if request.endpoint in ("rapor", "literatur"):        # "Model nasıl çalışıyor?" kutusu bu sayfalarda
+            veri["gecerlilik"] = gecerlilik_metni(H.model_yukle(Path(app.config["MODEL_DOSYASI"])))
+        return veri
 
     @app.errorhandler(500)
     def sunucu_hatasi(hata):
@@ -518,6 +542,8 @@ def create_app(ayarlar: dict | None = None) -> Flask:
         metin = re.sub(r"!\[(.*?)\]\((sinama_M\d\.png)\)",
                        lambda m: f"![{m.group(1)}]({url_for('literatur_dosya', ad=m.group(2))})", metin)
         rapor_html = md.markdown(metin, extensions=["tables"])
+        # "Ne zaman güvenilir?" bağlantısının hedefi
+        rapor_html = re.sub(r"<h2>(\d+\. Geçerlilik aralığı)</h2>", r'<h2 id="gecerlilik">\1</h2>', rapor_html, count=1)
         # "Model nasıl çalışıyor?" kutusu §3'ün başlığından hemen sonra, model tablosunun üstüne girer.
         bolum3 = re.search(r"<h2>3\. Kalibrasyon[^<]*</h2>\s*", rapor_html)
         bolme = bolum3.end() if bolum3 else 0

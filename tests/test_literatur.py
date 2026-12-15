@@ -172,7 +172,8 @@ def test_rapor_uretilir(tmp_path):
     n, a = sentetik_katalog_yaz(tmp_path / "k")
     yol = R.calistir(n, a, tmp_path / "c", n_mc=40, model_dosyasi=tmp_path / "model.json")
     metin = yol.read_text(encoding="utf-8")
-    for baslik in ("## 1. Katalog", "## 2. Kod", "## 3. Kalibrasyon", "## 4. Hedef panel", "## 5. Sınırlılıklar"):
+    for baslik in ("## 1. Katalog", "## 2. Kod", "## 3. Kalibrasyon", "## 4. Geçerlilik aralığı", "## 5. Hedef panel",
+                   "## 6. Sınırlılıklar"):
         assert baslik in metin
     assert (tmp_path / "c" / "senaryolar.csv").exists()
     assert "kirpilan_oran" in (tmp_path / "c" / "senaryolar.csv").read_text(encoding="utf-8").splitlines()[0]

@@ -18,6 +18,8 @@ Hazırlanma tarihi: {{ tarih }}
 |---|{% for b in bantlar %}---|{% endfor %}---|---|---|
 {% for m in montajlar %}{% set a = m.h.ort_p5_p50_p95_toplam %}| {{ m.ad }}{% if m.resmi %} (hedef montajı){% endif %} |{% for x in m.h.alfa_medyan %} {{ x|tr }} |{% endfor %} {{ a[1]|tr }} | {{ a[0]|tr }}–{{ a[2]|tr }} | {{ m.kapsam }} |
 {% endfor %}
+{{ egri_notu }}
+
 ## Malzeme ve maliyet (1 m²)
 
 | Kalem | Miktar |

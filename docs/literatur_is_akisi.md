@@ -218,6 +218,13 @@ Kozeny-Carman bağıntısı, havanın akabildiği boşluğu ister; talaşta bu, 
 - Neden hesaplanan φ/σ: senaryoların φ ve σ'sı modelde reçeteden hesaplanır (σ Kozeny-Carman'la). Katalogdaki ölçülen ya da uydurulan φ/σ farklı yöntemle elde edildiği için bu değerlerle karşılaştırılamaz; ayrıca M4 ilişkilerinin öğrenildiği numunelerin ölçülen aralığı (φ 0,633–0,725, σ 5310–6390) KC ile hesaplanan σ ile aynı ölçekte değildir. Karşılaştırma aynı hesapla yapılmalıdır.
 - Kapsam dışındaki sonuçlar raporda ve arayüzde "ekstrapolasyon" olarak işaretlenir; arayüzde hedef kutusu yeşil gösterilmez.
 
+**Rapor §4 Geçerlilik aralığı** (yalnızca metin ve gösterim; Pépin doğrulaması görüldükten **sonra** eklendi, 15.12.2026)
+- Sayısal sınırlar `model.json` → `kapsam` alanından okunur; her sınırı belirleyen kalibrasyon numuneleri gösterilir.
+- Malzeme koşulları sabit metindir (bağlı tanecikli levha, organik bağlayıcı, homojen yoğunluk, yassı tanede genişlik, KC ile σ).
+- Beklenen hata iki satırdır: ᾱ (500–2000 Hz ortalaması) ve bant bazında eğri (250–2000 Hz MAE); iç sınama, bağımsız doğrulama (kapsam içi, a1) ve dış sınama ayrı sütunlardadır. Pépin'de ᾱ farkı küçük (−0,011…0,081), bant MAE'si ise 0,200 çıktı; bu yüzden model ᾱ ve hedef kararı için kullanılır, frekansa göre ayrıntılı tasarım için kullanılmaz. Arayüzde α eğrilerinin altında bu not gösterilir.
+- Bilinen istisnalar: iç sınamada seçilen modelin M0'dan kötü olduğu numuneler otomatik listelenir.
+- Bölüm eklendiği için sonraki bölümlerin numarası birer arttı: 5 Hedef panel senaryoları, 6 Sınırlılıklar, 7 Bağımsız doğrulama.
+
 Maliyet fiyatları `veri/maliyet.json` dosyasındadır. Şu an ana rapordaki ön değerler kullanılıyor; **tarihli tekliflerle güncellenmelidir**.
 
 Düzeltme (15.12.2026): ince ayar adımı da arama aralığıyla sınırlandırıldı; önceki sürümde aralık dışına çıkabiliyordu. Aralıklar ve seçim kuralı değişmedi.
@@ -247,6 +254,6 @@ Değişiklik (15.12.2026, dış sınama teşhisinden **sonra** yapıldı): Monte
 - Preslemeyle parçacık yoğunluğunun artması ayrıca modellenmedi. ρ_p ayarı bu etkiyi yalnızca kalibrasyon aralığında karşılar.
 - Kapsam kuralı (sonuçlara bakılmadan, yalnızca girdilerle uygulanır): kuru levha yoğunluğu ağaç türünün yoğunluğuna eşit veya ondan büyükse numune `destek` rolüne alınır; bu numunelerde araç φ ≈ 0 hesaplar ve tahmin üretemez.
 - Kozeny-Carman'daki d, elek boyutundan türetilen temsilî bir boyuttur.
-- Kapsam içi bağımsız doğrulama: tek kaynak, 3 numune (Pépin 2024, kenevir sapı; `veri/literatur/dogrulama/pepin2024_sonuc.md`). Model Lashgari benzeri bağlı levhalarda doğrulanmıştır; farklı malzemelere aktarımda hata ≈ 0,2'dir (dış sınama MAE).
+- Kapsam içi bağımsız doğrulama: tek kaynak, 3 levha (Pépin 2024, kenevir sapı; `veri/literatur/dogrulama/pepin2024_sonuc.md`); ᾱ iyi tahmin edildi, bant bazında eğri şekli tutmadı. Model Lashgari benzeri bağlı levhalarda doğrulanmıştır; farklı malzemelere aktarımda hata ≈ 0,2'dir (dış sınama MAE).
 - Kapsam tanımı (yoğunluk, kalınlık, tane boyu) malzeme biçimini (bağlı levha / gevşek dolgu) içermez.
 - `veri/receteler.json` dosyasındaki S1, S2 ve S3 ölçülecek levhalar değil, simülasyon senaryolarıdır.
