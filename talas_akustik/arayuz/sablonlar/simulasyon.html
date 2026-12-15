@@ -88,7 +88,8 @@
       <div class="hedef-kutusu {{ 'kapsam-disi' if sonuc.kapsam_disi else (('basari' if sonuc.gecti else 'hata') if sonuc.resmi else 'notr') }} yazdirma">
         {% if sonuc.kapsam_etiketi %}<div class="rozet uyari kapsam-etiketi">{{ sonuc.kapsam_etiketi }}</div>{% endif %}
         <div class="hedef-baslik">
-          {% if sonuc.gecti %}Hedef karşılanıyor{% else %}Hedef karşılanmıyor{% endif %}
+          {% if sonuc.kapsam_disi %}{% if sonuc.gecti %}Tahmine göre hedef karşılanıyor (kapsam dışı, doğrulanmamış){% else %}Tahmine göre hedef karşılanmıyor (kapsam dışı){% endif %}
+          {%- else %}{% if sonuc.gecti %}Hedef karşılanıyor{% else %}Hedef karşılanmıyor{% endif %}{% endif %}
         </div>
         <div class="hedef-deger">ortalama α = {{ a[1]|tr }} ({{ a[0]|tr }}–{{ a[2]|tr }}); hedefi tutma olasılığı {{ h.p_akustik|yuzde }}{% if sonuc.temkinli %}
           <span class="temkinli" title="Temkinli: dış sınama hatalarının büyüklüğü, rastgele işaretle (farklı malzemelere aktarım belirsizliği)">(temkinli: {{ sonuc.temkinli.p_akustik|yuzde }})</span>{% endif %}</div>

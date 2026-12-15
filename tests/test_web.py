@@ -275,11 +275,20 @@ def test_insan_dili():
 
 def test_gercek_recete_dosyasi_gecerli():
     veri = json.loads(GERCEK_RECETELER.read_text(encoding="utf-8"))
-    assert sorted(veri) == ["S1", "S2", "S3", "_aciklama"]
+    assert sorted(veri) == ["Oneri-A", "Oneri-B", "S1", "S2", "S3", "_aciklama"]
     for ad, yogunluk in (("S1", 320), ("S2", 240), ("S3", 400)):
         recete, uyarilar = recete_deposu.recete_getir(ad, GERCEK_RECETELER)
         assert recete.ad == ad and uyarilar == [] and veri[ad]["hedef_yogunluk_kgm3"] == yogunluk
         assert "simülasyon senaryosu" in veri[ad]["aciklama"].lower()
+    # Öneri A / B: (yoğunluk, kalınlık mm, tane mm, hava boşluğu mm, bağlayıcı %), açıklama
+    for ad, beklenen, aciklama in (
+            ("Oneri-A", (240, 20, 1.0, 30, 20), "Öneri A: Kapsam içinde, ana kipte hedefi tutan en düşük maliyetli tarif."),
+            ("Oneri-B", (240, 30, 1.0, 0, 20), "Öneri B: Duvara doğrudan montaj için.")):
+        recete, uyarilar = recete_deposu.recete_getir(ad, GERCEK_RECETELER)
+        h = veri[ad]
+        assert uyarilar == [] and h["baglayici_turu"] == "sitrik_asit" and h["aciklama"] == aciklama
+        assert (h["hedef_yogunluk_kgm3"], h["kalinlik_mm"], h["tane_boyutu_mm"], h["hava_boslugu_mm"],
+                h["baglayici_yuzde"]) == beklenen
 
 
 def test_m1_kuramsal_degerleri_elle_hesapla_uyusur(ortam):
@@ -421,10 +430,12 @@ def _kapsamli(model, yogunluk_araligi):
 def test_kapsam_disinda_hedef_kutusu_yesil_olmaz(ortam, ayarli_model):
     istemci, _, klasor = ortam
     _kapsamli(ayarli_model, (100.0, 300.0)).json_yaz(klasor / "model.json")
-    r = istemci.get("/", query_string=R1_FORM)
+    # 320 kg/m³, 30 mm: sentetik modelde hedefi tutar (ᾱ ≈ 0,65) ama yoğunluk kapsam dışında
+    r = istemci.get("/", query_string={**R1_FORM, "yogunluk": "320", "kalinlik": "30"})
     assert 'class="hedef-kutusu kapsam-disi' in html(r) and 'class="hedef-kutusu basari' not in html(r)
     sayfa = metin(r)
     assert "Kapsam dışı — ekstrapolasyon: yoğunluk" in sayfa
+    assert "Tahmine göre hedef karşılanıyor (kapsam dışı, doğrulanmamış)" in sayfa
     assert "Kapsam dışı (reçete dışı; dışarıda: yoğunluk)" in sayfa and "yoğunluk 100–300 kg/m³" in sayfa
 
 
@@ -434,6 +445,15 @@ def test_kapsam_icinde_etiket_yok(ortam, ayarli_model):
     r = istemci.get("/", query_string=R1_FORM)
     assert "kapsam-disi" not in html(r) and "Kapsam dışı" not in metin(r)
     assert re.search(r'class="hedef-kutusu (basari|hata)', html(r))
+    assert "Tahmine göre" not in metin(r) and re.search(r"Hedef karşılan(ıyor|mıyor)", metin(r))
+
+
+def test_kapsam_disinda_hedef_tutulmuyorsa_baslik(ortam, ayarli_model):
+    istemci, _, klasor = ortam
+    _kapsamli(ayarli_model, (100.0, 300.0)).json_yaz(klasor / "model.json")
+    sayfa = metin(istemci.get("/", query_string={**R1_FORM, "bosluk": "0"}))   # 400 kg/m³, duvara dayalı
+    assert "Tahmine göre hedef karşılanmıyor (kapsam dışı)" in sayfa
+    assert "Hedef karşılanmıyor" not in sayfa and "karşılanıyor" not in sayfa
 
 
 def test_teknik_foyde_kapsam_satiri(ortam, ayarli_model):

@@ -32,5 +32,27 @@
     "cozelti_yuzde": 50,
     "hava_boslugu_mm": 30,
     "aciklama": "Simülasyon senaryosu: 400 kg/m³"
+  },
+  "Oneri-A": {
+    "baglayici_turu": "sitrik_asit",
+    "baglayici_yuzde": 20,
+    "hedef_yogunluk_kgm3": 240,
+    "talas_nemi_yuzde": 4,
+    "cozelti_yuzde": 50,
+    "kalinlik_mm": 20,
+    "tane_boyutu_mm": 1.0,
+    "hava_boslugu_mm": 30,
+    "aciklama": "Öneri A: Kapsam içinde, ana kipte hedefi tutan en düşük maliyetli tarif."
+  },
+  "Oneri-B": {
+    "baglayici_turu": "sitrik_asit",
+    "baglayici_yuzde": 20,
+    "hedef_yogunluk_kgm3": 240,
+    "talas_nemi_yuzde": 4,
+    "cozelti_yuzde": 50,
+    "kalinlik_mm": 30,
+    "tane_boyutu_mm": 1.0,
+    "hava_boslugu_mm": 0,
+    "aciklama": "Öneri B: Duvara doğrudan montaj için."
   }
 }
