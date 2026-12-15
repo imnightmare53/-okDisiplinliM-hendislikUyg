@@ -69,7 +69,7 @@ COTTONE_KONTROL = "PDF ile Claude karşılaştırdı (Tablo 1, 2, 4, 5 ve metin)
 
 # Cottone zeytin numuneleri: COT-ÇAM ile aynı kural (Tablo 5 yoğunluğu + Tablo 5 toplam gözenekliliği,
 # yöntem dolayli). μ-BT boşluk oranı (bt_phi) yalnızca notta. Kıvrımlılık (tau) ε0'dan formülle türetilmiş.
-# Yoğunluklar nem düzeltmesinden önceki değerlerdir. α: Şekil 8'den tek okuma (1600 Hz eksik).
+# Yoğunluklar nem düzeltmesinden önceki değerlerdir. α: Şekil 8'den tek okuma (şekilde 1600 Hz bandı yok).
 COTTONE_ZEYTIN = [
     dict(numune_id="COT-CC", seri="cottone-CC", malzeme="zeytin budama yongası (Olea europaea), kaba",
          rho=250.6, rho_tablo1="280±12", phi=0.737, bt_phi=0.4887, sigma=1800, tane=(4, 10), tau=1.490,
@@ -232,7 +232,7 @@ def cottone_satirlari() -> tuple[list[dict], list[list[str]]]:
             "hesaplamış (akustik α∞ değil; parametre olarak girilmedi).",
             "Tüp çapı verilmemiş; 5700 Hz üst sınırından yaklaşık 35 mm olduğu tahmin ediliyor.",
             "α: 3 numune × 3 tekrar = 9 ölçümün ortalaması.",
-            "α Şekil 8'den tek okuma; 1600 Hz eksik; iki kişinin yeni okumasıyla değiştirilecek.",
+            "α Şekil 8'den tek okuma. Şekil 8'de 1600 Hz bandı yok; metindeki 1600 Hz tepe ifadesi şekille çelişiyor.",
             COTTONE_KONTROL)
         numune.append(r)
         alfa += [[c["numune_id"], "olcum", str(f), sayi(a)] for f, a in c["alfa"]]

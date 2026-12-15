@@ -81,7 +81,7 @@ Makale JCA model eğrisini de veriyorsa, bu eğri `egri=model_jca` olarak ayrıc
 
 α eğrisi yalnızca grafikte verilmişse WebPlotDigitizer ile okunur.
 
-1. **Eksenler:** x ekseni (frekans) için **Log Scale** seçilir. Eksen kalibrasyonunda uzak iki etiket kullanılır (ör. 100 Hz ve 5000 Hz).
+1. **Eksenler:** x ekseni (frekans) için **Log Scale** seçilir. Eksen kalibrasyonunda uzak iki etiket kullanılır (ör. 100 Hz ve 5000 Hz). Eksen kategorikse (eşit aralıklı bant etiketleri, atlanan bant olabilir) Log Scale kullanma; frekansı etiketten yaz.
 2. **Ne okunur:** Yalnızca **ölçüm işaretleri** (nokta, kare, üçgen) okunur. Model eğrileri okunmaz (ör. Cottone 2023 Şekil 8'deki "AM" çizgisi). Makaledeki JCA eğrisi kod testi için gerekiyorsa ayrı girilir (`egri=model_jca`).
 3. **İki kişi, birbirinden bağımsız:** İki kişi aynı grafiği okur ve birbirinin dosyasına bakmaz.
 4. **Dosya adı:** Her okuma **Export → CSV** ile şuraya kaydedilir:
