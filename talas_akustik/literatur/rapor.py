@@ -23,6 +23,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 from talas_akustik.literatur import analiz as A  # noqa: E402
+from talas_akustik.literatur import dogrulama as DG  # noqa: E402
 from talas_akustik.literatur import hedef as H  # noqa: E402
 from talas_akustik.literatur import katalog as KT  # noqa: E402
 from talas_akustik.literatur import maliyet as ML  # noqa: E402
@@ -296,6 +297,7 @@ def calistir(numune_dosyasi=KT.KATALOG_KLASORU / "numuneler.csv", alfa_dosyasi=K
             for ad, lo, hi, fark in ML.tornado(mg, "sitrik_asit", ref.yogunluk, ref.kalinlik, ref.baglayici_orani):
                 s.append(f"- {ad}: {lo:.0f}–{hi:.0f} TL/m² (fark {fark:.0f})")
 
+    dogrulamalar = DG.kayitlari_degerlendir(katalog, Path(numune_dosyasi).parent / "dogrulama")
     s.append("\n## 5. Sınırlılıklar\n")
     if kapsam_sayisi is not None:
         s.append(f"- {kapsam_sayisi[1]} senaryodan {_iyelik(kapsam_sayisi[0])} kapsam içinde; diğerleri ekstrapolasyondur "
@@ -304,8 +306,14 @@ def calistir(numune_dosyasi=KT.KATALOG_KLASORU / "numuneler.csv", alfa_dosyasi=K
     s.append("- Bağlayıcının gözenekleri kapatma etkisi modelde yalnızca katı hacmi olarak vardır; oran etkisi zayıf görünür.")
     s.append("- Kozeny-Carman'da d, elek boyutundan türetilen temsilî boyuttur; yassı tanelerde akışı belirleyen boyut daha küçüktür.")
     s.append("- Presleme ile parçacık yoğunluğunun artması ayrı modellenmemiştir; ρ_p ayarı bunu yalnızca kalibrasyon aralığında karşılar.")
-    s.append("- Kalibrasyon kapsamına giren bağımsız dış sınama verisi yoktur; model Lashgari benzeri bağlı levhalarda "
-             "doğrulanmıştır. Farklı malzemelere aktarımda hata ≈ 0,2'dir (dış sınama MAE).")
+    madde = DG.sinirlilik_maddesi(dogrulamalar)
+    s.append(f"- {madde}; " if madde else "- Kalibrasyon kapsamına giren bağımsız dış sınama verisi yoktur; ")
+    s[-1] += ("model Lashgari benzeri bağlı levhalarda doğrulanmıştır. Farklı malzemelere aktarımda hata ≈ 0,2'dir "
+              "(dış sınama MAE).")
     s.append("- Kapsam tanımı (yoğunluk, kalınlık, tane boyu) malzeme biçimini (bağlı levha / gevşek dolgu) içermez.")
+    if dogrulamalar:
+        s.append("\n## 6. Bağımsız doğrulama\n")
+        for ad, sonuc in dogrulamalar.items():
+            s += DG.rapor_bolumu(ad, sonuc)
     (cikti / "rapor.md").write_text("\n".join(s) + "\n", encoding="utf-8")
     return cikti / "rapor.md"

@@ -247,6 +247,6 @@ Değişiklik (15.12.2026, dış sınama teşhisinden **sonra** yapıldı): Monte
 - Preslemeyle parçacık yoğunluğunun artması ayrıca modellenmedi. ρ_p ayarı bu etkiyi yalnızca kalibrasyon aralığında karşılar.
 - Kapsam kuralı (sonuçlara bakılmadan, yalnızca girdilerle uygulanır): kuru levha yoğunluğu ağaç türünün yoğunluğuna eşit veya ondan büyükse numune `destek` rolüne alınır; bu numunelerde araç φ ≈ 0 hesaplar ve tahmin üretemez.
 - Kozeny-Carman'daki d, elek boyutundan türetilen temsilî bir boyuttur.
-- Kalibrasyon kapsamına giren bağımsız dış sınama verisi yoktur. Model Lashgari benzeri bağlı levhalarda doğrulanmıştır; farklı malzemelere aktarımda hata ≈ 0,2'dir (dış sınama MAE).
+- Kapsam içi bağımsız doğrulama: tek kaynak, 3 numune (Pépin 2024, kenevir sapı; `veri/literatur/dogrulama/pepin2024_sonuc.md`). Model Lashgari benzeri bağlı levhalarda doğrulanmıştır; farklı malzemelere aktarımda hata ≈ 0,2'dir (dış sınama MAE).
 - Kapsam tanımı (yoğunluk, kalınlık, tane boyu) malzeme biçimini (bağlı levha / gevşek dolgu) içermez.
 - `veri/receteler.json` dosyasındaki S1, S2 ve S3 ölçülecek levhalar değil, simülasyon senaryolarıdır.
