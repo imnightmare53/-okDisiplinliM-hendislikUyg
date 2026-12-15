@@ -99,7 +99,7 @@
   "ic_mae": 0.058801195089738266,
   "dis_mae": 0.20942955735865973,
   "numune_sayisi": 39,
-  "tarih": "2026-12-15T16:45:21",
+  "tarih": "2026-12-15T19:43:49",
   "kuramsal": false,
   "hata_kipleri": {
     "ic": {
@@ -301,5 +301,53 @@
       ]
     }
   },
-  "ana_hata_kipi": "ic"
+  "ana_hata_kipi": "ic",
+  "kapsam": {
+    "recete": {
+      "yogunluk": [
+        49.3,
+        264.0
+      ],
+      "kalinlik": [
+        0.02,
+        0.04
+      ],
+      "tane_boyutu": [
+        0.00061,
+        0.004898979485566356
+      ],
+      "hava_boslugu": [
+        0.0,
+        0.03
+      ]
+    },
+    "model": {
+      "phi": [
+        0.7280217969769529,
+        0.9477626169206916
+      ],
+      "sigma": [
+        13.455106565430913,
+        51905.0562828252
+      ],
+      "kaynak": "kalibrasyon reçeteleri, K = 5566, ρ_p = 943.8 ile hesaplandı"
+    },
+    "numuneler": [
+      "COT-ÇAM",
+      "LASH2024-01",
+      "LASH2024-02",
+      "LASH2024-03",
+      "LASH2024-05",
+      "LASH2024-06",
+      "LASH2024-07",
+      "LASH2024-09",
+      "LASH2024-11",
+      "LASH2024-17",
+      "LASH2024-17-H10",
+      "LASH2024-17-H30",
+      "LASH2024-18",
+      "LASH2024-18-H30",
+      "LASH2024-19"
+    ]
+  }
 }
