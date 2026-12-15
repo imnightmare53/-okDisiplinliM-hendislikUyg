@@ -15,11 +15,11 @@ python -m talas_akustik.literatur numuneler.csv alfa.csv --cikti klasor
 
 Çıktılar `veri/sonuclar/literatur/` klasörüne yazılır (git'e girmez):
 - `rapor.md`
-- `senaryolar.csv` — ana sonuç (model hatası kipi "ic"), kırpılan oran ve kırpmadan önceki ᾱ dahil
+- `senaryolar.csv` — ana sonuç (model hatası kipi "ic"), kırpılan oran, kırpmadan önceki ᾱ, φ, σ ve kapsam dahil
 - `senaryolar_duyarlilik.csv` — aynı 108 senaryo, üç model hatası kipi yan yana
 - `sinama_<model>.png`
 
-Bir model seçildiyse ayrıca **`veri/model.json`** yazılır (git'te izlenir). İçinde seçilen model, ayarlanmış K ve ρ_p, seri dışarıda bırakma çiftleri, M4 ilişkileri, iç ve dış sınama MAE, üç kipin model hatası örnekleri (seri adlarıyla; ana kip belirtilir), numune sayısı ve analiz tarihi vardır. Dosyanın yeri `--model` ile değiştirilebilir.
+Bir model seçildiyse ayrıca **`veri/model.json`** yazılır (git'te izlenir). İçinde seçilen model, ayarlanmış K ve ρ_p, seri dışarıda bırakma çiftleri, M4 ilişkileri, iç ve dış sınama MAE, üç kipin model hatası örnekleri (seri adlarıyla; ana kip belirtilir), kapsam aralıkları (kural 8), numune sayısı ve analiz tarihi vardır. Dosyanın yeri `--model` ile değiştirilebilir.
 
 Sentetik bir katalogla denemek için (gerçek veri değildir; `--model` ile gerçek `veri/model.json` korunur):
 
@@ -207,6 +207,15 @@ Kozeny-Carman bağıntısı, havanın akabildiği boşluğu ister; talaşta bu, 
 **7. Sıralama**
 1. Önce P(ᾱ ≥ 0,50 **ve** maliyet ≤ 600 TL/m²) olasılığına bakılır.
 2. Eşitlikte, 0,01 α başına maliyet indeksine bakılır.
+3. Sıralama ana sonuca ("ic" kipi) göredir. Temkinli kip eleme ölçütü değildir; yalnızca bilgi sütunudur.
+
+**8. Kapsam etiketi** (yalnızca etiket; Monte Carlo hesabını, seçimi ve sıralamayı değiştirmez)
+- **Reçete kapsamı** (bütün modeller): kalibrasyon rolündeki numunelerin kuru yoğunluk, kalınlık, tane boyu ve hava boşluğu min–maks aralığı. Dördü de içindeyse reçete içi.
+- **Model kapsamı** (yalnızca M4): kalibrasyon numunelerinin reçetelerinden, seçilen modelin **ana** parametreleriyle (K, ρ_p) **hesaplanan** φ ve σ'nın min–maks aralığı. `veri/model.json`'a `kapsam` alanı olarak yazılır.
+- **Durum:** `kapsam_ici` (ikisi de içinde), `recete_disi`, `model_disi`, `ikisi_disi`. Dışarıda kalan değişkenler ayrıca listelenir. Pay yoktur; aralık birebir uygulanır.
+- M1–M3'te ve model veya K elle değiştirildiğinde yalnızca reçete kapsamı uygulanır.
+- Neden hesaplanan φ/σ: senaryoların φ ve σ'sı modelde reçeteden hesaplanır (σ Kozeny-Carman'la). Katalogdaki ölçülen ya da uydurulan φ/σ farklı yöntemle elde edildiği için bu değerlerle karşılaştırılamaz; ayrıca M4 ilişkilerinin öğrenildiği numunelerin ölçülen aralığı (φ 0,633–0,725, σ 5310–6390) KC ile hesaplanan σ ile aynı ölçekte değildir. Karşılaştırma aynı hesapla yapılmalıdır.
+- Kapsam dışındaki sonuçlar raporda ve arayüzde "ekstrapolasyon" olarak işaretlenir; arayüzde hedef kutusu yeşil gösterilmez.
 
 Maliyet fiyatları `veri/maliyet.json` dosyasındadır. Şu an ana rapordaki ön değerler kullanılıyor; **tarihli tekliflerle güncellenmelidir**.
 
@@ -227,6 +236,7 @@ Değişiklik (15.12.2026, dış sınama teşhisinden **sonra** yapıldı): Monte
 - Eski sonuç kayıt altında (dış sınama, işaretli; n 300, tohum 2026): S1 ᾱ P5–P50–P95 0,705–1,000–1,000, P(ᾱ≥0,50) 1,00, simülasyonların %53'ü 1'de kırpıldı (kırpmadan P50 1,012, P95 1,164); S2 0,622–0,921–1,000 (%30 kırpma); S3 0,666–0,959–1,000 (%40 kırpma). Bu sonuç şimdi `dis` kipinde aynen üretilir.
 - Bu değişiklik sonuçlar görüldükten sonra yapıldığı için önceden yazılmış bir kural değildir. Ana sonucun iç sınamadan gelmesi de bir sınırlılıktır: iç sınama kalibrasyonla aynı kaynaktan (Lashgari) geldiği için belirsizliği küçük gösterebilir; `temkinli` kip bu yüzden yanında verilir.
 - Roller değişmedi. Bekleyen dosyasındaki BOUB2021-R-PS4-040 (112,6 kg/m³, 40 mm, 1,77 mm) ve BOUB2021-R-PS5-040 (62,6 kg/m³, 40 mm, 3,54 mm) sayısal olarak kapsam içindedir; ancak gevşek dolgudur ve sonuç görüldükten sonra rol değiştirmemek için `destek` rolünde bırakılmıştır.
+- Aynı tarihte, senaryo sonuçları görüldükten **sonra**: kapsam etiketi eklendi (kural 8). Tanım sonuçlara göre değiştirilmeyecek şekilde sabitlendi; hesaplamaya girmez, yalnızca etikettir.
 - Aynı tarihte: M4 ilişkileri için asgari eşik "α∞ ve Λ verilmiş en az 2 numune" yerine "en az 2 seri" oldu; tek serinin kopyaları eşiği geçirmez. Mevcut katalogda sonucu değiştirmez (11 seri).
 
 ## Bilinen sınırlılıklar

@@ -407,3 +407,40 @@ def test_eski_model_json_dis_sinamaya_dayandigini_soyler(ortam, ayarli_model):
     eski.json_yaz(klasor / "model.json")
     sayfa = metin(istemci.get("/", query_string=R1_FORM))
     assert "(temkinli:" not in sayfa and "α aralığı ve olasılık dış sınama hatasına dayanır" in sayfa
+
+
+# ================= Kapsam etiketi =================
+
+def _kapsamli(model, yogunluk_araligi):
+    """Sentetik modele elle reçete kapsamı (R1: 400 kg/m³, 20 mm, 1,5 mm, 30 mm boşluk)."""
+    recete = {"yogunluk": list(yogunluk_araligi), "kalinlik": [0.020, 0.040],
+              "tane_boyutu": [0.001, 0.004], "hava_boslugu": [0.0, 0.030]}
+    return dataclasses.replace(model, kapsam={"recete": recete, "model": None, "numuneler": ["x"]})
+
+
+def test_kapsam_disinda_hedef_kutusu_yesil_olmaz(ortam, ayarli_model):
+    istemci, _, klasor = ortam
+    _kapsamli(ayarli_model, (100.0, 300.0)).json_yaz(klasor / "model.json")
+    r = istemci.get("/", query_string=R1_FORM)
+    assert 'class="hedef-kutusu kapsam-disi' in html(r) and 'class="hedef-kutusu basari' not in html(r)
+    sayfa = metin(r)
+    assert "Kapsam dışı — ekstrapolasyon: yoğunluk" in sayfa
+    assert "Kapsam dışı (reçete dışı; dışarıda: yoğunluk)" in sayfa and "yoğunluk 100–300 kg/m³" in sayfa
+
+
+def test_kapsam_icinde_etiket_yok(ortam, ayarli_model):
+    istemci, _, klasor = ortam
+    _kapsamli(ayarli_model, (100.0, 400.0)).json_yaz(klasor / "model.json")
+    r = istemci.get("/", query_string=R1_FORM)
+    assert "kapsam-disi" not in html(r) and "Kapsam dışı" not in metin(r)
+    assert re.search(r'class="hedef-kutusu (basari|hata)', html(r))
+
+
+def test_teknik_foyde_kapsam_satiri(ortam, ayarli_model):
+    istemci, _, klasor = ortam
+    _kapsamli(ayarli_model, (100.0, 400.0)).json_yaz(klasor / "model.json")
+    sayfa = metin(istemci.get("/teknik-foy?recete=S1"))        # S1: 320 kg/m³, 30 mm hedef montajı
+    assert "Kapsam (30 mm boşluk) kapsam içi" in sayfa
+    assert "reçete dışı: hava boşluğu" in sayfa                 # 50 ve 100 mm montajları
+    md = istemci.get("/teknik-foy.md?recete=S1").get_data(as_text=True)
+    assert "- Kapsam (30 mm boşluk): kapsam içi" in md and "| Kapsam |" in md

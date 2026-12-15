@@ -43,16 +43,64 @@ def _f(x, b=3):
     return "—" if x is None else f"{x:.{b}f}".replace(".", ",")
 
 
+def _iyelik(n: int) -> str:
+    """Sayıya 3. tekil iyelik eki: 36'sı, 40'ı, 8'i, 0'ı, 100'ü."""
+    birler = {0: "", 1: "i", 2: "si", 3: "ü", 4: "ü", 5: "i", 6: "sı", 7: "si", 8: "i", 9: "u"}
+    onlar = {1: "u", 2: "si", 3: "u", 4: "ı", 5: "si", 6: "ı", 7: "i", 8: "i", 9: "ı"}
+    if n == 0:
+        ek = "ı"
+    elif n % 10:
+        ek = birler[n % 10]
+    elif n % 100:
+        ek = onlar[(n // 10) % 10]
+    elif n % 1000:
+        ek = "ü"
+    else:
+        ek = "i"
+    return f"{n}'{ek}"
+
+
 def _senaryo_anahtari(g) -> tuple:
     return (g.yogunluk, g.kalinlik * 1000, g.tane_boyutu * 1000, g.hava_boslugu * 1000, g.baglayici_orani * 100)
+
+
+def _kapsam_sutunlari(x) -> list:
+    """CSV: phi, sigma, kapsam, kapsam_disarida."""
+    k = x.kapsam
+    if not k:
+        return ["", "", "", ""]
+    return [round(k["phi"], 4), round(k["sigma"]), k["durum"], "+".join(k["disarida"])]
+
+
+def _phi_sigma(x) -> tuple[str, str]:
+    return (_f(x.kapsam["phi"]), f"{x.kapsam['sigma']:.0f}") if x.kapsam else ("—", "—")
+
+
+def _kapsam_ozeti(model: H.KayitliModel) -> list[str]:
+    k = model.kapsam
+    if not k:
+        return []
+    r = k["recete"]
+    s = ["\n**Kapsam** (yalnızca etiket; hesaba girmez). Reçete kapsamı, kalibrasyon numunelerinden "
+         f"({len(k['numuneler'])}): yoğunluk {r['yogunluk'][0]:.1f}–{r['yogunluk'][1]:.1f} kg/m³, "
+         f"kalınlık {r['kalinlik'][0]*1000:.0f}–{r['kalinlik'][1]*1000:.0f} mm, "
+         f"tane boyu {_f(r['tane_boyutu'][0]*1000, 2)}–{_f(r['tane_boyutu'][1]*1000, 2)} mm, "
+         f"hava boşluğu {r['hava_boslugu'][0]*1000:.0f}–{r['hava_boslugu'][1]*1000:.0f} mm."]
+    if k.get("model") and model.kod in H.MODEL_KAPSAMLI:
+        m = k["model"]
+        s.append(f"Model kapsamı ({model.kod}; {m['kaynak']}): φ {_f(m['phi'][0])}–{_f(m['phi'][1])}, "
+                 f"σ {m['sigma'][0]:.0f}–{m['sigma'][1]:.0f} Pa·s/m². Pay yok; aralık birebir.")
+    else:
+        s.append(f"Model kapsamı: {model.kod} için tanımlı değil (yalnızca M4); yalnızca reçete kapsamı uygulanır.")
+    return s
 
 
 def _kip_karsilastirmasi(kipli) -> list[str]:
     """S1–S3 için üç hata kipi yan yana."""
     s = ["\n### Model hatası kipleri: S1–S3 (t 20 mm, d 1,5 mm, D 30 mm, %20 sitrik asit)\n",
          HATA_KIPI_ACIKLAMASI + "\n",
-         "| Senaryo | Kip | Hata kaynağı | ᾱ P50 | P5–P95 | P(ᾱ≥0,50) | 1'de kırpılan | Kırpmadan P50 |",
-         "|---|---|---|---|---|---|---|---|"]
+         "| Senaryo | Kip | Hata kaynağı | ᾱ P50 | P5–P95 | P(ᾱ≥0,50) | 1'de kırpılan | Kırpmadan P50 | φ | σ | Kapsam |",
+         "|---|---|---|---|---|---|---|---|---|---|---|"]
     bulunan = 0
     for ad, rho in REFERANS_SENARYOLAR.items():
         for k in kipli:
@@ -64,7 +112,8 @@ def _kip_karsilastirmasi(kipli) -> list[str]:
                     a = x.ort_p5_p50_p95_toplam
                     s.append(f"| {ad} ({rho:.0f} kg/m³) | {kip}{' (ana)' if kip == H.ANA_KIP else ''} | "
                              f"{x.model_hatasi_kaynagi} | {_f(a[1])} | {_f(a[0])}–{_f(a[2])} | {_f(x.p_akustik)} | "
-                             f"%{100 * x.kirpilan_oran:.0f} | {_f(x.ort_ham_p50_p95[0])} |")
+                             f"%{100 * x.kirpilan_oran:.0f} | {_f(x.ort_ham_p50_p95[0])} | "
+                             f"{' | '.join(_phi_sigma(x))} | {H.kapsam_metni(x.kapsam)} |")
     if not bulunan:
         return []
     s.append("\nÜç kipin tamamı (108 senaryo) `senaryolar_duyarlilik.csv` dosyasında.")
@@ -178,17 +227,22 @@ def calistir(numune_dosyasi=KT.KATALOG_KLASORU / "numuneler.csv", alfa_dosyasi=K
         s.append(f"\n> ⚠ {u}")
 
     # Aşama 8–10
+    kapsam_sayisi = None
     if secim.secilen and secim.secilen != "M0":
-        H.KayitliModel.secimden(secim, numune_sayisi=len(katalog)).json_yaz(model_dosyasi)
+        kayitli = H.KayitliModel.secimden(secim, numune_sayisi=len(katalog))
+        kayitli.json_yaz(model_dosyasi)
         mg = ML.maliyet_girdilerini_oku(Path(maliyet_dosyasi)) if Path(maliyet_dosyasi).exists() else None
         kipli = H.senaryo_kipleri(secim, n=n_mc, maliyet_girdileri=mg)
         sen = H.sirala([k[H.ANA_KIP] for k in kipli])
+        if sen and all(x.kapsam for x in sen):
+            kapsam_sayisi = (sum(x.kapsam["durum"] == "kapsam_ici" for x in sen), len(sen))
         with open(cikti / "senaryolar.csv", "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(["yogunluk_kgm3", "kalinlik_mm", "tane_mm", "hava_boslugu_mm", "baglayici_yuzde",
                         "alfa_ort_p5", "alfa_ort_p50", "alfa_ort_p95", "p_akustik",
                         "kirpilan_oran", "alfa_ort_kirpmasiz_p50", "alfa_ort_kirpmasiz_p95",
-                        "maliyet_p5", "maliyet_p50", "maliyet_p95", "p_maliyet", "p_birlikte", "indeks"])
+                        "maliyet_p5", "maliyet_p50", "maliyet_p95", "p_maliyet", "p_birlikte", "indeks",
+                        "phi", "sigma", "kapsam", "kapsam_disarida"])
             for x in sen:
                 g = x.girdi
                 w.writerow([*_senaryo_anahtari(g), *[round(v, 3) for v in x.ort_p5_p50_p95_toplam],
@@ -196,34 +250,42 @@ def calistir(numune_dosyasi=KT.KATALOG_KLASORU / "numuneler.csv", alfa_dosyasi=K
                             *([round(v, 1) for v in x.maliyet_p5_p50_p95] if x.maliyet_p5_p50_p95 else ["", "", ""]),
                             "" if x.p_maliyet is None else round(x.p_maliyet, 3),
                             "" if x.p_birlikte is None else round(x.p_birlikte, 3),
-                            "" if x.indeks is None else round(x.indeks, 2)])
+                            "" if x.indeks is None else round(x.indeks, 2), *_kapsam_sutunlari(x)])
         with open(cikti / "senaryolar_duyarlilik.csv", "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(["yogunluk_kgm3", "kalinlik_mm", "tane_mm", "hava_boslugu_mm", "baglayici_yuzde"]
                        + [f"{k}_{c}" for k in H.HATA_KIPLERI
-                          for c in ("alfa_ort_p50", "alfa_ort_p5", "alfa_ort_p95", "p_akustik", "kirpilan_oran")])
+                          for c in ("alfa_ort_p50", "alfa_ort_p5", "alfa_ort_p95", "p_akustik", "kirpilan_oran")]
+                       + ["phi", "sigma", "kapsam", "kapsam_disarida"])
             for k in kipli:
                 satir = list(_senaryo_anahtari(k[H.ANA_KIP].girdi))
                 for kip in H.HATA_KIPLERI:
                     x = k[kip]
                     a = x.ort_p5_p50_p95_toplam
                     satir += [round(a[1], 3), round(a[0], 3), round(a[2], 3), round(x.p_akustik, 3), round(x.kirpilan_oran, 3)]
-                w.writerow(satir)
+                w.writerow(satir + _kapsam_sutunlari(k[H.ANA_KIP]))
         s.append(f"\n## 4. Hedef panel senaryoları ({len(sen)} senaryo, model {secim.secilen})\n")
         if sen:
             s.append(f"**Ana sonuç: model hatası kipi \"{H.ANA_KIP}\"** ({sen[0].model_hatasi_kaynagi}). "
                      "ᾱ: 500–2000 Hz yedi bandın eşit ağırlıklı ortalaması; model hatası ᾱ'dan çıkarılır, "
                      "sonra [0, 1] aralığına kırpılır.")
+            s += _kapsam_ozeti(kayitli)
             if mg:
                 s.append(f"Maliyet fiyat tarihi: {mg.tarih}; hedef {mg.hedef_tl_m2:.0f} TL/m².\n")
-            s.append("| ρ | t (mm) | d (mm) | D (mm) | b (%) | ᾱ P5–P50–P95 | P(ᾱ≥0,50) | Maliyet P50 (TL/m²) | P(birlikte) |")
-            s.append("|---|---|---|---|---|---|---|---|---|")
+            temkinli = {_senaryo_anahtari(k[H.ANA_KIP].girdi): k.get("temkinli") for k in kipli}
+            s.append("\n| ρ | t (mm) | d (mm) | D (mm) | b (%) | ᾱ P5–P50–P95 | P(ᾱ≥0,50) | P temkinli (bilgi) | "
+                     "Maliyet P50 (TL/m²) | P(birlikte) | Kapsam |")
+            s.append("|---|---|---|---|---|---|---|---|---|---|---|")
             for x in sen[:12]:
                 g = x.girdi
                 a = x.ort_p5_p50_p95_toplam
+                tk = temkinli.get(_senaryo_anahtari(g))
                 s.append(f"| {g.yogunluk:.0f} | {g.kalinlik*1000:.0f} | {_f(g.tane_boyutu*1000, 1)} | {g.hava_boslugu*1000:.0f} | "
                          f"{g.baglayici_orani*100:.0f} | {_f(a[0], 2)}–{_f(a[1], 2)}–{_f(a[2], 2)} | {_f(x.p_akustik, 2)} | "
-                         f"{_f(x.maliyet_p5_p50_p95[1], 0) if x.maliyet_p5_p50_p95 else '—'} | {_f(x.p_birlikte, 2)} |")
+                         f"{_f(tk.p_akustik, 2) if tk else '—'} | "
+                         f"{_f(x.maliyet_p5_p50_p95[1], 0) if x.maliyet_p5_p50_p95 else '—'} | {_f(x.p_birlikte, 2)} | "
+                         f"{H.kapsam_metni(x.kapsam)} |")
+            s.append("\nSıralama yalnızca ana sonuca göredir; temkinli kip eleme ölçütü değildir, bilgi içindir.")
             s.append("\nİlk 12 senaryo gösterildi; tamamı `senaryolar.csv` dosyasında.")
             s += _kip_karsilastirmasi(kipli)
         if mg:
@@ -233,6 +295,9 @@ def calistir(numune_dosyasi=KT.KATALOG_KLASORU / "numuneler.csv", alfa_dosyasi=K
                 s.append(f"- {ad}: {lo:.0f}–{hi:.0f} TL/m² (fark {fark:.0f})")
 
     s.append("\n## 5. Sınırlılıklar\n")
+    if kapsam_sayisi is not None:
+        s.append(f"- {kapsam_sayisi[1]} senaryodan {_iyelik(kapsam_sayisi[0])} kapsam içinde; diğerleri ekstrapolasyondur "
+                 "(kapsam tanımı §4'te).")
     s.append("- Preslenmiş, sitrik asitli odun talaşı için doğrudan ölçüm yoktur; tahminler aktarım hatasını taşır.")
     s.append("- Bağlayıcının gözenekleri kapatma etkisi modelde yalnızca katı hacmi olarak vardır; oran etkisi zayıf görünür.")
     s.append("- Kozeny-Carman'da d, elek boyutundan türetilen temsilî boyuttur; yassı tanelerde akışı belirleyen boyut daha küçüktür.")

@@ -14,9 +14,9 @@ Hazırlanma tarihi: {{ tarih }}
 
 ## Montaja göre ses yutma katsayısı α (medyan)
 
-| Arka hava boşluğu |{% for b in bantlar %} {{ b }} Hz |{% endfor %} Ort. α (500–2000 Hz) | %5–95 |
-|---|{% for b in bantlar %}---|{% endfor %}---|---|
-{% for m in montajlar %}{% set a = m.h.ort_p5_p50_p95_toplam %}| {{ m.ad }}{% if m.resmi %} (hedef montajı){% endif %} |{% for x in m.h.alfa_medyan %} {{ x|tr }} |{% endfor %} {{ a[1]|tr }} | {{ a[0]|tr }}–{{ a[2]|tr }} |
+| Arka hava boşluğu |{% for b in bantlar %} {{ b }} Hz |{% endfor %} Ort. α (500–2000 Hz) | %5–95 | Kapsam |
+|---|{% for b in bantlar %}---|{% endfor %}---|---|---|
+{% for m in montajlar %}{% set a = m.h.ort_p5_p50_p95_toplam %}| {{ m.ad }}{% if m.resmi %} (hedef montajı){% endif %} |{% for x in m.h.alfa_medyan %} {{ x|tr }} |{% endfor %} {{ a[1]|tr }} | {{ a[0]|tr }}–{{ a[2]|tr }} | {{ m.kapsam }} |
 {% endfor %}
 ## Malzeme ve maliyet (1 m²)
 
@@ -34,7 +34,8 @@ Hazırlanma tarihi: {{ tarih }}
 - Katalogdaki numune sayısı: {{ model.numune_sayisi if not model.kuramsal else '—' }}
 - İç sınama MAE: {{ model.ic_mae|tr(3) if model.ic_mae is not none else '—' }}
 - Dış sınama MAE: {{ model.dis_mae|tr(3) if model.dis_mae is not none else 'dış sınama yok' }}
-- Analiz tarihi: {{ model.tarih[:10] if model.tarih else '—' }}
+{% if kapsam %}- Kapsam ({{ kapsam.montaj }}): {{ kapsam.metin }}{% if kapsam.aciklama %} — {{ kapsam.aciklama }}{% endif %}
+{% endif %}- Analiz tarihi: {{ model.tarih[:10] if model.tarih else '—' }}
 {% for u in model_uyarilari %}
 > ⚠ {{ u }}
 {% endfor %}

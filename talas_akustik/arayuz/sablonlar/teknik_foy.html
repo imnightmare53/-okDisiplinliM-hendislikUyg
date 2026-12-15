@@ -40,12 +40,13 @@
   <h2>Montaja göre ses yutma katsayısı α (medyan)</h2>
   <div class="tablo-kaydir">
   <table class="montaj">
-    <thead><tr><th>Arka hava boşluğu</th>{% for b in bantlar %}<th class="sayi">{{ b }}</th>{% endfor %}<th class="sayi">Ort. α (500–2000 Hz)</th><th class="sayi">%5–95</th></tr></thead>
+    <thead><tr><th>Arka hava boşluğu</th>{% for b in bantlar %}<th class="sayi">{{ b }}</th>{% endfor %}<th class="sayi">Ort. α (500–2000 Hz)</th><th class="sayi">%5–95</th><th>Kapsam</th></tr></thead>
     <tbody>
     {% for m in montajlar %}{% set a = m.h.ort_p5_p50_p95_toplam %}
       <tr class="{{ 'vurgulu' if m.resmi }}"><td>{{ m.ad }}{% if m.resmi %} (hedef montajı){% endif %}</td>
         {% for x in m.h.alfa_medyan %}<td class="sayi">{{ x|tr }}</td>{% endfor %}
-        <td class="sayi">{{ a[1]|tr }}</td><td class="sayi">{{ a[0]|tr }}–{{ a[2]|tr }}</td></tr>
+        <td class="sayi">{{ a[1]|tr }}</td><td class="sayi">{{ a[0]|tr }}–{{ a[2]|tr }}</td>
+        <td class="{{ 'uyari-satiri' if m.kapsam_disi }}">{{ m.kapsam }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
@@ -72,6 +73,7 @@
       <tr><td>Katalogdaki numune sayısı</td><td>{{ model.numune_sayisi if not model.kuramsal else '—' }}</td></tr>
       <tr><td>İç sınama MAE</td><td>{{ model.ic_mae|tr(3) if model.ic_mae is not none else '—' }}</td></tr>
       <tr><td>Dış sınama MAE</td><td>{{ model.dis_mae|tr(3) if model.dis_mae is not none else 'dış sınama yok' }}</td></tr>
+      {% if kapsam %}<tr><td>Kapsam ({{ kapsam.montaj }})</td><td class="{{ 'uyari-satiri' if kapsam.aciklama }}">{{ kapsam.metin }}{% if kapsam.aciklama %}<br><span class="kucuk">{{ kapsam.aciklama }}</span>{% endif %}</td></tr>{% endif %}
       <tr><td>Analiz tarihi</td><td>{{ model.tarih[:10] if model.tarih else '—' }}</td></tr>
     </tbody>
   </table>

@@ -224,6 +224,7 @@ class SecimSonucu:
     gerekce: str
     m0_gecildi: bool | None
     uyarilar: list
+    kalibrasyon_numuneleri: list = field(default_factory=list)   # kapsam etiketi için (hedef.kapsam_araliklari)
 
 
 def tum_modelleri_calistir(katalog: dict, kodlar=("M0", "M1", "M2", "M3", "M4"),
@@ -253,7 +254,7 @@ def tum_modelleri_calistir(katalog: dict, kodlar=("M0", "M1", "M2", "M3", "M4"),
     fiziksel = {k: v for k, v in sonuclar.items() if k != "M0" and v.ic_mae is not None and math.isfinite(v.ic_mae)}
     if not fiziksel:
         return SecimSonucu(sonuclar, None, "İç sınama verisi yok; model seçilemedi (Aşama 3'te rol atayın).",
-                           None, uyarilar)
+                           None, uyarilar, kal_n)
     en_iyi = min(fiziksel.values(), key=lambda v: v.ic_mae).ic_mae
     adaylar = [k for k, v in fiziksel.items() if v.ic_mae - en_iyi < ESITLIK_TOLERANSI]
     secilen = min(adaylar, key=lambda k: M.MODELLER[k].karmasiklik)
@@ -263,4 +264,4 @@ def tum_modelleri_calistir(katalog: dict, kodlar=("M0", "M1", "M2", "M3", "M4"),
     m0_gecildi = None if m0 is None or m0.ic_mae is None else fiziksel[secilen].ic_mae < m0.ic_mae
     if m0_gecildi is False:
         uyarilar.append(f"Seçilen model ({secilen}) iç sınamada ortalama eğriyi (M0) geçemedi.")
-    return SecimSonucu(sonuclar, secilen, gerekce, m0_gecildi, uyarilar)
+    return SecimSonucu(sonuclar, secilen, gerekce, m0_gecildi, uyarilar, kal_n)

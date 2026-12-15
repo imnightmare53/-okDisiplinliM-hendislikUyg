@@ -179,6 +179,15 @@ def test_rapor_uretilir(tmp_path):
     duyarlilik = (tmp_path / "c" / "senaryolar_duyarlilik.csv").read_text(encoding="utf-8").splitlines()
     assert all(f"{k}_alfa_ort_p50" in duyarlilik[0] for k in H.HATA_KIPLERI) and len(duyarlilik) > 1
     assert "Ana sonuçta iç sınama hatası kullanılmıştır" in metin and "malzeme biçimini" in metin
+    # kapsam: CSV sütunları ve Sınırlılıklar maddesi (n hesaplanmış haliyle)
+    import csv
+    satirlar = list(csv.DictReader(open(tmp_path / "c" / "senaryolar.csv", encoding="utf-8")))
+    assert {"phi", "sigma", "kapsam", "kapsam_disarida"} <= set(satirlar[0])
+    assert {"phi", "sigma", "kapsam", "kapsam_disarida"} <= set(duyarlilik[0].split(","))
+    assert all(r["kapsam"] in H.KAPSAM_DURUMLARI for r in satirlar)
+    n_ici = sum(r["kapsam"] == "kapsam_ici" for r in satirlar)
+    assert f"- {len(satirlar)} senaryodan {R._iyelik(n_ici)} kapsam içinde; diğerleri ekstrapolasyondur" in metin
+    assert "| Kapsam |" in metin and "**Kapsam**" in metin and "P temkinli (bilgi)" in metin
 
 
 # ---------- model.json (kalıcı analiz sonucu) ----------
@@ -198,6 +207,10 @@ def test_analiz_model_json_yazar(tmp_path):
     assert len(kipler["dis"]["ornekler"]) == 3 and kipler["temkinli"]["uygulama"] == "simetrik"
     assert all(o["seri"] and o["numune_id"] for k in kipler.values() for o in k["ornekler"])
     assert veri["numune_sayisi"] == 36 and veri["tarih"]
+    k = veri["kapsam"]
+    assert set(k["recete"]) == {"yogunluk", "kalinlik", "tane_boyutu", "hava_boslugu"}
+    assert k["model"]["phi"][0] < k["model"]["phi"][1] and k["model"]["sigma"][0] < k["model"]["sigma"][1]
+    assert len(k["numuneler"]) == sum(1 for x in KT.katalog_oku(n, a).values() if x.rol == "kalibrasyon")
 
 
 def test_model_json_gidis_donus_ayni_sonucu_verir(secim, tmp_path):

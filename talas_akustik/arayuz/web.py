@@ -187,6 +187,36 @@ def hata_ayrimi_metni(model: H.KayitliModel) -> str:
     return f"α aralığına model hatası eklenmedi: {kip['kaynak']}."
 
 
+def kapsam_disi_mi(kapsam: dict | None) -> bool:
+    return bool(kapsam) and kapsam["durum"] != "kapsam_ici"
+
+
+def kapsam_etiketi(kapsam: dict | None) -> str | None:
+    """Hedef kutusundaki etiket; kapsam içindeyse veya kapsam kaydı yoksa None."""
+    if not kapsam_disi_mi(kapsam):
+        return None
+    return f"Kapsam dışı — ekstrapolasyon: {', '.join(kapsam['disarida'])}"
+
+
+def kapsam_aciklamasi(kapsam: dict | None, model: H.KayitliModel) -> str | None:
+    """Uyarı listesine giden açıklama: hangi aralıklar, bu reçetede hangi değerler."""
+    if not kapsam_disi_mi(kapsam):
+        return None
+    r = model.kapsam["recete"]
+    metin = (f"Kapsam dışı ({H.KAPSAM_ADLARI[kapsam['durum']]}; dışarıda: {', '.join(kapsam['disarida'])}). "
+             f"Tahmin, modelin ayarlandığı aralığın dışına taşınmış bir ekstrapolasyondur. Reçete kapsamı "
+             f"(kalibrasyon numuneleri): yoğunluk {binlik(r['yogunluk'][0])}–{binlik(r['yogunluk'][1])} kg/m³, "
+             f"kalınlık {r['kalinlik'][0]*1000:g}–{r['kalinlik'][1]*1000:g} mm, "
+             f"tane boyu {tr(r['tane_boyutu'][0]*1000)}–{tr(r['tane_boyutu'][1]*1000)} mm, "
+             f"hava boşluğu {r['hava_boslugu'][0]*1000:g}–{r['hava_boslugu'][1]*1000:g} mm.")
+    m = model.kapsam.get("model")
+    if m and model.kod in H.MODEL_KAPSAMLI:
+        metin += (f" Model kapsamı ({model.kod}): φ {tr(m['phi'][0], 3)}–{tr(m['phi'][1], 3)}, "
+                  f"σ {binlik(m['sigma'][0])}–{binlik(m['sigma'][1])} Pa·s/m²; bu reçetede "
+                  f"φ = {tr(kapsam['phi'], 3)}, σ = {binlik(kapsam['sigma'])} Pa·s/m².")
+    return metin
+
+
 def temkinli_var(model: H.KayitliModel) -> bool:
     """Temkinli kip yalnızca analizde dış sınama hatalarıyla kurulduysa gösterilir."""
     k = model.hata_kipleri.get("temkinli") if model.hata_kipleri else None
@@ -200,9 +230,11 @@ def elle_ayarla(model: H.KayitliModel, kod: str, K: float | None) -> H.KayitliMo
         return model
     params = {"K": K if K is not None else (model.params["K"] if kod == model.kod else sabitler.K_BASLANGIC),
               "rho_p": model.params.get("rho_p", H.KURAMSAL_PARAMETRELER["rho_p"])}
+    # Model kapsamı (φ, σ) ana parametrelerle hesaplandığı için elle değişen modelde yalnızca reçete kapsamı kalır.
+    kapsam = {**model.kapsam, "model": None} if model.kapsam else {}
     return dataclasses.replace(model, kod=kod, params=params, loso=[], hata_ornekleri=[0.0],
                                hata_kaynagi="yok (model veya K elle değiştirildi)", kuramsal=False,
-                               hata_kipleri={})
+                               hata_kipleri={}, kapsam=kapsam)
 
 
 def gecerlilik(girdi: M.PanelGirdisi, model: H.KayitliModel, frekanslar) -> tuple[float, float, np.ndarray | None]:
@@ -349,6 +381,8 @@ def create_app(ayarlar: dict | None = None) -> Flask:
                 if gecerli is not None and not np.all(gecerli):
                     uyarilar.append(f"Miki geçerlilik aralığı (0,01 ≤ f/σ ≤ 1, σ = {sigma:.0f}) dışındaki bantlar: "
                                     f"{bantlar[~gecerli].astype(int).tolist()} Hz")
+                if aciklama := kapsam_aciklamasi(h.kapsam, kullanilan):
+                    uyarilar.append(aciklama)
                 montaj = montaj_adi(sayilar["bosluk"])
                 seri = Seri(f"Tahmin · {montaj}", h.frekanslar, h.alfa_medyan, gecerli=gecerli,
                             bant_alt=h.alfa_p5, bant_ust=h.alfa_p95)
@@ -363,6 +397,7 @@ def create_app(ayarlar: dict | None = None) -> Flask:
                     "hedef": h, "temkinli": h_temkinli, "hata_ayrimi": hata_ayrimi_metni(kullanilan),
                     "bantlar": hedef_kontrolu(h.frekanslar, h.alfa_medyan),
                     "gecti": h.ort_p5_p50_p95_toplam[1] >= sabitler.HEDEF_ALFA,
+                    "kapsam_disi": kapsam_disi_mi(h.kapsam), "kapsam_etiketi": kapsam_etiketi(h.kapsam),
                     "resmi": resmi_montaj_mi(recete.hava_boslugu), "montaj": montaj,
                     "maliyet_hedefi": mg.hedef_tl_m2 if mg else None,
                     "grafik": sekil_svg(ses_yutma_grafigi([seri], "Ses yutma tahmini")),
@@ -436,7 +471,8 @@ def create_app(ayarlar: dict | None = None) -> Flask:
             for D in FOY_MONTAJLARI_MM:
                 h = H.hedef_tahmini(panel(recete, hava_boslugu=birimler.mm_den_m(D)), model, n=N_DENEME,
                                     maliyet_girdileri=mg, frekanslar=bantlar)
-                veri["montajlar"].append({"ad": montaj_adi(D), "D": D, "h": h, "resmi": resmi_montaj_mi(D / 1000)})
+                veri["montajlar"].append({"ad": montaj_adi(D), "D": D, "h": h, "resmi": resmi_montaj_mi(D / 1000),
+                                          "kapsam": H.kapsam_metni(h.kapsam), "kapsam_disi": kapsam_disi_mi(h.kapsam)})
                 seriler.append(Seri(montaj_adi(D), h.frekanslar, h.alfa_medyan))
         except (ValueError, KeyError) as e:
             f["hatalar"].append(f"Hesaplanamadı: {e}")
@@ -446,6 +482,9 @@ def create_app(ayarlar: dict | None = None) -> Flask:
         veri["m2"] = {"kuru_talas": m2.kuru_talas, "kuru_baglayici": m2.kuru_baglayici,
                       "talas": m2.tartilacak_talas, "cozelti": m2.tartilacak_cozelti}
         veri["maliyet"] = veri["montajlar"][1]["h"].maliyet_p5_p50_p95       # maliyet montajdan bağımsız
+        resmi = next((m for m in veri["montajlar"] if m["resmi"]), veri["montajlar"][0])
+        veri["kapsam"] = {"metin": resmi["kapsam"], "montaj": resmi["ad"],
+                          "aciklama": kapsam_aciklamasi(resmi["h"].kapsam, model)}
         return veri
 
     def foy_adresi_parametreleri():

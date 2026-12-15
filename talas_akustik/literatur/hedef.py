@@ -22,6 +22,14 @@ Hata türleri AYRI raporlanır:
 Ortalama α tanımı (maliyet raporu §5.1 ve sabitler.py): 500, 630, 800, 1000, 1250,
 1600, 2000 Hz'deki değerlerin eşit ağırlıklı aritmetik ortalaması.
 
+Kapsam etiketi (15.12.2026, senaryo sonuçları görüldükten SONRA eklendi; hesabı değiştirmez):
+    Reçete kapsamı (bütün modeller): kalibrasyon numunelerinin kuru yoğunluk, kalınlık, tane boyu
+        ve hava boşluğu min–maks aralığı; dördü de içindeyse reçete içi.
+    Model kapsamı (yalnızca M4): kalibrasyon numunelerinin reçetelerinden, seçilen modelin ANA
+        parametreleriyle (K, ρ_p) HESAPLANAN φ ve σ'nın min–maks aralığı (ölçülen φ/σ değil:
+        KC ile hesaplanan σ, ölçülen σ ile karşılaştırılamaz).
+    Durum: kapsam_ici | recete_disi | model_disi | ikisi_disi. Pay yok; aralık birebir.
+
 Kalıcı model (veri/model.json):
     Analiz (rapor.calistir) seçilen modeli KayitliModel olarak bu dosyaya yazar.
     Simülasyon ve teknik föy dosyayı okur; sayfa her açıldığında analizi yeniden
@@ -29,6 +37,7 @@ Kalıcı model (veri/model.json):
 """
 
 import copy
+import dataclasses
 import itertools
 import json
 from dataclasses import asdict, dataclass, field
@@ -91,6 +100,66 @@ def hata_kiplerini_cikar(secim, model_kodu) -> dict:
     }
 
 
+KAPSAM_DURUMLARI = ("kapsam_ici", "recete_disi", "model_disi", "ikisi_disi")
+KAPSAM_ADLARI = {"kapsam_ici": "kapsam içi", "recete_disi": "reçete dışı", "model_disi": "model dışı",
+                 "ikisi_disi": "reçete ve model dışı"}
+# (anahtar, etiket, girdiden değer); değerler SI (kg/m³, m)
+RECETE_DEGISKENLERI = (("yogunluk", "yoğunluk"), ("kalinlik", "kalınlık"),
+                       ("tane_boyutu", "tane boyu"), ("hava_boslugu", "hava boşluğu"))
+MODEL_KAPSAMLI = ("M4",)
+
+
+def kapsam_araliklari(kalibrasyon_numuneleri, model_kodu: str, params: dict) -> dict:
+    """{"recete": {değişken: [min, maks]}, "model": {"phi": [..], "sigma": [..]} | None, "numuneler": [...]}"""
+    kal = list(kalibrasyon_numuneleri)
+    if not kal:
+        return {}
+    recete = {a: [float(min(getattr(n, a) for n in kal)), float(max(getattr(n, a) for n in kal))]
+              for a, _ in RECETE_DEGISKENLERI}
+    model = None
+    if model_kodu in MODEL_KAPSAMLI:
+        tanim = M.MODELLER[model_kodu]
+        ara = [M.ara_degerler(n, tanim, params, "recete") for n in kal]
+        ara = [(p, s) for p, s in ara if np.isfinite(p) and np.isfinite(s)]
+        if ara:
+            model = {"phi": [float(min(p for p, _ in ara)), float(max(p for p, _ in ara))],
+                     "sigma": [float(min(s for _, s in ara)), float(max(s for _, s in ara))],
+                     "kaynak": f"kalibrasyon reçeteleri, K = {params['K']:.0f}, ρ_p = {params.get('rho_p', 0):.1f} ile hesaplandı"}
+    return {"recete": recete, "model": model, "numuneler": [n.numune_id for n in kal]}
+
+
+def kapsam_metni(kapsam: dict | None) -> str:
+    """"kapsam içi" / "reçete dışı: yoğunluk" …; kapsam kaydı yoksa "—"."""
+    if not kapsam:
+        return "—"
+    ad = KAPSAM_ADLARI[kapsam["durum"]]
+    return ad if not kapsam["disarida"] else f"{ad}: {', '.join(kapsam['disarida'])}"
+
+
+def kapsam_kontrolu(girdi, model) -> dict | None:
+    """Nominal reçete için kapsam durumu. Modelde kapsam kaydı yoksa (eski model.json, kuramsal) None."""
+    k = getattr(model, "kapsam", None)
+    if not k or not k.get("recete"):
+        return None
+    disarida = [etiket for a, etiket in RECETE_DEGISKENLERI
+                if not k["recete"][a][0] <= getattr(girdi, a) <= k["recete"][a][1]]
+    recete_ici = not disarida
+    phi, sigma = M.ara_degerler(girdi, M.MODELLER[model.kod], model.params)
+    model_ici = None
+    if model.kod in MODEL_KAPSAMLI and k.get("model"):
+        m = k["model"]
+        phi_ici = bool(np.isfinite(phi)) and m["phi"][0] <= phi <= m["phi"][1]
+        sig_ici = bool(np.isfinite(sigma)) and m["sigma"][0] <= sigma <= m["sigma"][1]
+        disarida += [ad for ad, ici in (("φ", phi_ici), ("σ", sig_ici)) if not ici]
+        model_ici = phi_ici and sig_ici
+    if model_ici is None or model_ici:
+        durum = "kapsam_ici" if recete_ici else "recete_disi"
+    else:
+        durum = "model_disi" if recete_ici else "ikisi_disi"
+    return {"durum": durum, "disarida": disarida, "phi": float(phi), "sigma": float(sigma),
+            "recete_ici": recete_ici, "model_ici": model_ici}
+
+
 def _bant_hatalari(secim, model_kodu):
     """Ana kipin (hata dizisi, kaynak adı); geriye dönük uyumluluk için."""
     k = hata_kiplerini_cikar(secim, model_kodu)[ANA_KIP]
@@ -135,6 +204,7 @@ class KayitliModel:
     kuramsal: bool = False
     hata_kipleri: dict = field(default_factory=dict)   # {kip: {kaynak, uygulama, ornekler: [{seri, numune_id, hata}]}}
     ana_hata_kipi: str = ANA_KIP
+    kapsam: dict = field(default_factory=dict)         # kapsam_araliklari(); boşsa etiket yok
 
     def hata_kipi(self, kip: str) -> dict:
         """Kipin hata verisi. Kip kaydı yoksa (eski model.json, elle ayarlanmış model):
@@ -173,9 +243,10 @@ class KayitliModel:
         kipler = hata_kiplerini_cikar(secim, kod)
         ana = kipler[ANA_KIP]
         dis = ms.ozetler.get("dis_sinama")
+        params = {k: float(v) for k, v in ms.kalibrasyon.params.items() if k in ("K", "rho_p")}
         return cls(
             kod=kod,
-            params={k: float(v) for k, v in ms.kalibrasyon.params.items() if k in ("K", "rho_p")},
+            params=params,
             loso=[{k: float(v) for k, v in c.items() if k in ("K", "rho_p")} for c in ms.loso],
             iliskiler=ms.kalibrasyon.iliskiler,
             hata_ornekleri=[o["hata"] for o in ana["ornekler"]],
@@ -186,6 +257,7 @@ class KayitliModel:
             tarih=tarih or datetime.now().isoformat(timespec="seconds"),
             hata_kipleri=kipler,
             ana_hata_kipi=ANA_KIP,
+            kapsam=kapsam_araliklari(getattr(secim, "kalibrasyon_numuneleri", []), kod, params),
         )
 
     @classmethod
@@ -211,7 +283,7 @@ class KayitliModel:
                                  tuple(il["sigma_araligi"]), {k: tuple(x) for k, x in il.get("yayilim", {}).items()})
         return cls(v["model_kodu"], v["params"], v["loso"], il, v["hata_ornekleri"], v["hata_kaynagi"],
                    v["ic_mae"], v["dis_mae"], v["numune_sayisi"], v["tarih"], v.get("kuramsal", False),
-                   v.get("hata_kipleri", {}), v.get("ana_hata_kipi", ANA_KIP))
+                   v.get("hata_kipleri", {}), v.get("ana_hata_kipi", ANA_KIP), v.get("kapsam", {}))
 
 
 def model_yukle(dosya: Path = MODEL_DOSYASI) -> KayitliModel:
@@ -239,6 +311,7 @@ class HedefSonucu:
     hata_kipi: str = ANA_KIP
     kirpilan_oran: float = 0.0           # kırpmadan önce ᾱ > 1 olan (1'e kırpılan) simülasyon oranı
     ort_ham_p50_p95: tuple = ()          # kırpmadan önceki ᾱ: (P50, P95)
+    kapsam: dict | None = None           # kapsam_kontrolu() (nominal reçete); yalnızca etiket
 
 
 def katman2_uygula(ort_param: np.ndarray, hata: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
@@ -305,10 +378,12 @@ def hedef_tahminleri(girdi: M.PanelGirdisi, secim, model_kodu: str | None = None
     gecerli = np.array(gecerli)
     ort_param = A[:, hedef_bantlari].mean(axis=1)
     q = lambda x: tuple(float(v) for v in np.percentile(x, [5, 50, 95]))  # noqa: E731
+    kapsam = kapsam_kontrolu(girdi, model)        # yalnızca etiket; hesaba girmez
     sonuc = {}
     for kip_adi in kipler:
-        sonuc[kip_adi] = _katman2(model.hata_kipi(kip_adi), kip_adi, copy.deepcopy(rng), tohum, girdi, kod,
-                                  A, gecerli, rho, t, ort_param, maliyet_girdileri, f, q)
+        sonuc[kip_adi] = dataclasses.replace(
+            _katman2(model.hata_kipi(kip_adi), kip_adi, copy.deepcopy(rng), tohum, girdi, kod,
+                     A, gecerli, rho, t, ort_param, maliyet_girdileri, f, q), kapsam=kapsam)
     return sonuc
 
 

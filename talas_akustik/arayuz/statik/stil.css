@@ -78,6 +78,8 @@ details summary { cursor: pointer; color: var(--vurgu); margin: .6rem 0; }
 .hedef-kutusu.basari { background: var(--basari-zemin); border-color: #9fd3a7; }
 .hedef-kutusu.hata { background: var(--hata-zemin); border-color: #f0b3b3; }
 .hedef-kutusu.notr { background: var(--yuzey); border: 1px dashed #bbb; }
+.hedef-kutusu.kapsam-disi { background: var(--uyari-zemin); border-color: var(--uyari); }
+.hedef-kutusu .kapsam-etiketi { display: inline-block; margin-bottom: .35rem; white-space: normal; border: 1px solid var(--uyari); font-weight: 600; }
 .hedef-baslik { font-size: 1.2rem; font-weight: 600; display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem; }
 .hedef-deger { font-weight: 500; font-variant-numeric: tabular-nums; }
 

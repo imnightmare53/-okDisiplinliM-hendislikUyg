@@ -84,7 +84,9 @@
       {% set h = sonuc.hedef %}{% set a = h.ort_p5_p50_p95_toplam %}{% set m = sonuc.model %}
 
       <!-- 1. Hedef karşılandı mı? -->
-      <div class="hedef-kutusu {{ ('basari' if sonuc.gecti else 'hata') if sonuc.resmi else 'notr' }} yazdirma">
+      {# Kapsam dışında hedef kutusu yeşil olmaz: uyarı rengi + etiket. #}
+      <div class="hedef-kutusu {{ 'kapsam-disi' if sonuc.kapsam_disi else (('basari' if sonuc.gecti else 'hata') if sonuc.resmi else 'notr') }} yazdirma">
+        {% if sonuc.kapsam_etiketi %}<div class="rozet uyari kapsam-etiketi">{{ sonuc.kapsam_etiketi }}</div>{% endif %}
         <div class="hedef-baslik">
           {% if sonuc.gecti %}Hedef karşılanıyor{% else %}Hedef karşılanmıyor{% endif %}
         </div>
