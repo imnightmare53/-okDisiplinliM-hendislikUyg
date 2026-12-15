@@ -57,6 +57,9 @@ ROL_ACIKLAMA = {
                    "Bu sonuç model seçimine katılmaz; yalnızca hata payı olarak raporlanır."),
     "destek": ("destek — hesaba girmez", "destek",
                "Hiçbir hesaba girmez (yalnızca C grubu).", ""),
+    "dogrulama": ("doğrulama — önceden kayıtlı tahmin", "dogrulama (bağımsız doğrulama)",
+                  "Tahmini ölçümden önce kaydedilen bağımsız numune; hiçbir hesaba girmez.",
+                  "Ölçüm eğrisi sonradan eklenir ve yalnızca kayıtlı tahminle karşılaştırılır; model bu veriye göre ayarlanmaz."),
 }
 assert tuple(GRUP_ACIKLAMA) == KT.GRUPLAR and tuple(ROL_ACIKLAMA) == KT.ROLLER
 
@@ -95,7 +98,7 @@ def rol_ozeti(numuneler: list[dict]) -> tuple[str, list[str]]:
     kaynak_sayisi = len(kalibrasyon_kaynaklari(numuneler))
     satir = (f"Kalibrasyon: {say['kalibrasyon']} numune ({kaynak_sayisi} kaynak) · "
              f"İç sınama 1: {say['ic_sinama_1']} · İç sınama 2: {say['ic_sinama_2']} · "
-             f"Dış sınama: {say['dis_sinama']} · Destek: {say['destek']}")
+             f"Dış sınama: {say['dis_sinama']} · Destek: {say['destek']} · Doğrulama: {say['dogrulama']}")
     eksik = []
     if not say["kalibrasyon"]:
         eksik.append("Analiz için en az bir kalibrasyon numunesi gerekli.")
@@ -183,7 +186,7 @@ ACIKLAMALAR = {
         "# Literatür numune kataloğu. Her numune bir satır. Kurallar: talas_akustik/literatur/katalog.py "
         "ve docs/literatur_is_akisi.md",
         "# gozeneklilik 0-1 (% değil). *_yontem: olculen | dolayli | uydurulan | yok. grup: A|B|C. "
-        "rol: kalibrasyon|ic_sinama_1|ic_sinama_2|dis_sinama|destek",
+        "rol: kalibrasyon|ic_sinama_1|ic_sinama_2|dis_sinama|destek|dogrulama",
         "# yapi: gevsek|bagli|preslenmis. olcum_turu yalnızca 'dik'. veri_kaynagi: tablo|grafik. "
         "Eksik değer BOŞ bırakılır, 0 yazılmaz.",
     ),

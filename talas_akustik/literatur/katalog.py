@@ -12,11 +12,14 @@ Kurallar (iş akışı Aşama 0–3):
   - Her parametrenin yanında yöntemi yazılır: olculen | dolayli | uydurulan | yok.
     "uydurulan" bir parametre, aynı numunenin TAHMİNİNDE girdi olarak kullanılmaz.
   - Gözeneklilik 0–1 aralığındadır (% değil).
-  - Rol: kalibrasyon | ic_sinama_1 | ic_sinama_2 | dis_sinama | destek
+  - Rol: kalibrasyon | ic_sinama_1 | ic_sinama_2 | dis_sinama | destek | dogrulama
       ic_sinama_1: aynı malzemede ayarda kullanılmayan numune serisi (ör. bir elek sınıfı)
       ic_sinama_2: kalınlığa genelleme (ör. 20–30 mm ile ayar, 50 mm ile sınama)
       dis_sinama : farklı kaynak; model seçiminde KULLANILMAZ
       destek     : yalnızca kapsamı göstermek için (C grubu); hiçbir hesaba girmez
+      dogrulama  : bağımsız doğrulama; tahmini ölçümden ÖNCE kaydedilir (veri/literatur/dogrulama/).
+                   Kalibrasyona, sınamalara, model seçimine, hata örneklerine ve kapsam aralığına
+                   girmez. Ölçüm eğrisi henüz yoksa alfa.csv'de satırı olmayabilir.
   - Roller sonuçlara bakılmadan, önceden atanır.
   - Eksik değer boş bırakılır; asla 0 yazılmaz.
 """
@@ -44,7 +47,8 @@ NUMUNE_SUTUNLARI = (
 )
 ALFA_SUTUNLARI = ("numune_id", "egri", "frekans_hz", "alfa")
 
-ROLLER = ("kalibrasyon", "ic_sinama_1", "ic_sinama_2", "dis_sinama", "destek")
+ROLLER = ("kalibrasyon", "ic_sinama_1", "ic_sinama_2", "dis_sinama", "destek", "dogrulama")
+HESAP_DISI_ROLLER = ("destek", "dogrulama")     # analizde hiçbir hesaba girmez
 GRUPLAR = ("A", "B", "C")
 YONTEMLER = ("olculen", "dolayli", "uydurulan", "yok", "")
 YAPILAR = ("gevsek", "bagli", "preslenmis")
@@ -177,9 +181,9 @@ def katalog_oku(numune_dosyasi: Path = KATALOG_KLASORU / "numuneler.csv",
             raise KatalogHatasi(f"satır {i}: gözeneklilik 0–1 aralığında girilmeli (% değil)")
 
         e = egriler.get(nid, {})
-        if not e.get("olcum"):
+        if not e.get("olcum") and rol != "dogrulama":
             raise KatalogHatasi(f"{nid}: alfa.csv'de ölçüm eğrisi yok")
-        olcum = sorted(e["olcum"])
+        olcum = sorted(e.get("olcum", []))       # doğrulama numunesinde ölçüm henüz yoksa boş
         model = sorted(e["model_jca"]) if e.get("model_jca") else None
 
         b = _sayi(s, "baglayici_orani_yuzde", i, zorunlu=False)
@@ -214,7 +218,7 @@ def seri_kontrolu(numuneler: dict[str, LitNumune]) -> None:
     """Aynı seri hem kalibrasyonda hem sınamada olamaz (veri sızıntısı)."""
     roller = defaultdict(set)
     for n in numuneler.values():
-        if n.rol != "destek":
+        if n.rol not in HESAP_DISI_ROLLER:
             roller[(n.kaynak, n.seri)].add(n.rol)
     karisik = {k: r for k, r in roller.items() if "kalibrasyon" in r and len(r) > 1}
     if karisik:

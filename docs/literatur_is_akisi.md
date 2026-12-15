@@ -117,7 +117,7 @@ Programı bir öğrenciye benzetin: Bazı örneklerle ders çalışır (ayar), s
 | Grup | Ne demek? | Örnek | Olası rolleri |
 |---|---|---|---|
 | **A — Ana veri** | Ahşap yonga veya talaş; makalede gözeneklilik (φ) ve akış direnci (σ) **ölçülmüş**. Program ayarını bunlarla yapar. | Lashgari 2024, Cottone 2023 | kalibrasyon, ic_sinama_1, ic_sinama_2; farklı bir kaynaktan geliyorsa dis_sinama |
-| **B — Sınama verisi** | Bize benzeyen bir levha (ör. sitrik asitle preslenmiş); ses yutma eğrisi var ama φ ve σ yok. Programın tahmin gücünü sınamak için. | kenevir sapı + sitrik asit, Hanifi 2026 | dis_sinama |
+| **B — Sınama verisi** | Bize benzeyen bir levha (ör. sitrik asitle preslenmiş); ses yutma eğrisi var ama φ ve σ yok. Programın tahmin gücünü sınamak için. | kenevir sapı + sitrik asit, Hanifi 2026 | dis_sinama, dogrulama |
 | **C — Yalnızca karşılaştırma** | Lifli, köpüklü veya çok farklı bir malzeme. Hesaplara girmez; yalnızca raporda modelin sınırını göstermek için. | Park 2020 (lifli levha) | yalnızca destek |
 
 **Rol: bu numune hesapta ne işe yarayacak?**
@@ -126,6 +126,7 @@ Programı bir öğrenciye benzetin: Bazı örneklerle ders çalışır (ayar), s
 - **ic_sinama_2 (kalınlık sınavı):** Ayarda olmayan bir kalınlık; ör. 20–30 mm ile ayar yapıldıysa 50 mm numuneler. Sorduğu soru: farklı kalınlığı tahmin edebiliyor mu?
 - **dis_sinama (başka malzeme sınavı):** Başka bir makaleden, bizim panelimize benzeyen ama farklı bir malzeme. Bu sonuç **model seçimine katılmaz**; yalnızca hata payı olarak raporlanır.
 - **destek:** Hiçbir hesaba girmez (yalnızca C grubu).
+- **dogrulama (bağımsız doğrulama):** Tahmini, ölçüm okunmadan **önce** `veri/literatur/dogrulama/` altına kaydedilen numune (tahmin dosyası + değerlendirme kuralı). Kalibrasyona, iç/dış sınamaya, model seçimine, model hatası örneklerine ve kapsam aralığına girmez; `model.json`'daki numune sayısına da sayılmaz. Ölçüm eğrisi henüz yoksa `alfa.csv`'de satırı olmayabilir. Model bu veriye göre ayarlanmaz. İlk örnek: Pépin vd. 2024 (PEP-250, PEP-300 grupları; `pepin2024_kural.md`).
 
 **Üç kural**
 1. Rolleri sonuçlara **bakmadan**, ekipçe karar vererek seçin ve sonradan değiştirmeyin.

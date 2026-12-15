@@ -229,7 +229,9 @@ def calistir(numune_dosyasi=KT.KATALOG_KLASORU / "numuneler.csv", alfa_dosyasi=K
     # Aşama 8–10
     kapsam_sayisi = None
     if secim.secilen and secim.secilen != "M0":
-        kayitli = H.KayitliModel.secimden(secim, numune_sayisi=len(katalog))
+        # Doğrulama numuneleri sayılmaz: eklenmeleri model.json'u değiştirmemeli.
+        kayitli = H.KayitliModel.secimden(
+            secim, numune_sayisi=sum(1 for n in katalog.values() if n.rol != "dogrulama"))
         kayitli.json_yaz(model_dosyasi)
         mg = ML.maliyet_girdilerini_oku(Path(maliyet_dosyasi)) if Path(maliyet_dosyasi).exists() else None
         kipli = H.senaryo_kipleri(secim, n=n_mc, maliyet_girdileri=mg)
