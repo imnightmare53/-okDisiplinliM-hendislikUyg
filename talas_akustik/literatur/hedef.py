@@ -6,10 +6,15 @@ Katman 1 — parametre belirsizliği (fiziksel tutarlı):
     Gözeneklilik rastgele çekilmez; her denemede yoğunluk ve ρ_p'den HESAPLANIR.
     Aynı yoğunluk/kalınlık çekilişi maliyet hesabına da girer.
 
-Katman 2 — model belirsizliği:
-    Seçilen modelin sınama numunelerindeki 500–2000 Hz ortalama hatası (tahmin − ölçüm)
-    örneklenir ve tahminden çıkarılır. Öncelik dış sınamadadır (aktarım hatası);
-    yoksa iç sınama kullanılır ve bu durum raporda belirtilir.
+Katman 2 — model belirsizliği (15.12.2026'dan beri üç kip; dış sınama teşhisinden SONRA değişti):
+    Hata örneği = sınama numunesinin 500–2000 Hz ortalama hatası (tahmin − ölçüm).
+    Örnekleme seri ağırlıklıdır: önce seri eşit olasılıkla, sonra o serinin bir numunesi.
+      "ic"       (ANA SONUÇ): iç sınama hataları, işaretli, tahminden çıkarılır.
+      "temkinli" : dış sınama hatalarının MUTLAK değeri, rastgele işaretle (+/− eşit olasılık)
+                   çıkarılır; merkezi kaydırmaz, yalnızca genişletir (aktarım belirsizliği).
+      "dis"      : dış sınama hataları, işaretli (önceki davranış); yalnızca duyarlılık için.
+    Bir kipin verisi yoksa önceki mantık geçerlidir: dış sınama yoksa iç sınama, o da yoksa hata yok.
+    ᾱ [0, 1] aralığına kırpılır; kırpılan oran ve kırpmadan önceki ᾱ ayrıca raporlanır.
 
 Hata türleri AYRI raporlanır:
     iç sınama hatası | aktarım (dış sınama) hatası | parametre belirsizliği | toplam aralık
@@ -23,6 +28,7 @@ Kalıcı model (veri/model.json):
     çalıştırmaz. hedef_tahmini hem SecimSonucu hem KayitliModel kabul eder.
 """
 
+import copy
 import itertools
 import json
 from dataclasses import asdict, dataclass, field
@@ -53,19 +59,64 @@ KURAMSAL_MODEL = "M3"
 KURAMSAL_PARAMETRELER = {"K": sabitler.K_BASLANGIC, "rho_p": 500.0}
 
 
+HATA_KIPLERI = ("ic", "temkinli", "dis")
+ANA_KIP = "ic"
+KAYNAK_ADLARI = {"ic_sinama": "iç sınama", "dis_sinama": "dış sınama (aktarım)", "yok": "yok (model hatası eklenmedi)"}
+
+
+def _rol_hatalari(secim, model_kodu, roller) -> list[dict]:
+    """[{seri, numune_id, hata}]. Hata = 500–2000 Hz ort. (tahmin − ölçüm). Sıra: analizdeki sıra."""
+    ornekler = []
+    for h in secim.sonuclar[model_kodu].hatalar:
+        if h.rol in roller and np.isfinite(h.mae):
+            s = (h.frekanslar >= 500) & (h.frekanslar <= 2000)
+            if np.any(s):
+                ornekler.append({"seri": h.seri or h.numune_id, "numune_id": h.numune_id,
+                                 "hata": float(np.mean(h.tahmin[s] - h.olcum[s]))})
+    return ornekler
+
+
+def hata_kiplerini_cikar(secim, model_kodu) -> dict:
+    """Her kip için {kaynak, uygulama, ornekler}. Verisi olmayan kip önceki mantığa düşer:
+    dış sınama yoksa iç sınama (işaretli), o da yoksa hata yok."""
+    ic = _rol_hatalari(secim, model_kodu, ("ic_sinama_1", "ic_sinama_2"))
+    dis = _rol_hatalari(secim, model_kodu, ("dis_sinama",))
+    yok = {"kaynak": "yok", "uygulama": "yok", "ornekler": [{"seri": "-", "numune_id": "-", "hata": 0.0}]}
+    isaretli = lambda o, k: {"kaynak": k, "uygulama": "isaretli", "ornekler": o}  # noqa: E731
+    yedek = isaretli(ic, "ic_sinama") if ic else yok
+    return {
+        "ic": isaretli(ic, "ic_sinama") if ic else (isaretli(dis, "dis_sinama") if dis else yok),
+        "temkinli": {"kaynak": "dis_sinama", "uygulama": "simetrik", "ornekler": dis} if dis else yedek,
+        "dis": isaretli(dis, "dis_sinama") if dis else yedek,
+    }
+
+
 def _bant_hatalari(secim, model_kodu):
-    """(hata dizisi, kaynak rolü). Hata = 500–2000 Hz ort. (tahmin − ölçüm)."""
-    ms = secim.sonuclar[model_kodu]
-    for roller, ad in ((("dis_sinama",), "dış sınama (aktarım)"), (("ic_sinama_1", "ic_sinama_2"), "iç sınama")):
-        hatalar = []
-        for h in ms.hatalar:
-            if h.rol in roller and np.isfinite(h.mae):
-                s = (h.frekanslar >= 500) & (h.frekanslar <= 2000)
-                if np.any(s):
-                    hatalar.append(float(np.mean(h.tahmin[s] - h.olcum[s])))
-        if hatalar:
-            return np.array(hatalar), ad
-    return np.array([0.0]), "yok (model hatası eklenmedi)"
+    """Ana kipin (hata dizisi, kaynak adı); geriye dönük uyumluluk için."""
+    k = hata_kiplerini_cikar(secim, model_kodu)[ANA_KIP]
+    return np.array([o["hata"] for o in k["ornekler"]]), KAYNAK_ADLARI[k["kaynak"]]
+
+
+def hata_ornekle(kip: dict, m: int, rng, rng_ek) -> np.ndarray:
+    """Seri ağırlıklı m hata örneği (tahminden ÇIKARILACAK değerler).
+
+    Seri dizini ana rng ile tek çağrıda çekilir: her seride tek numune varsa bu, önceki
+    `hata[rng.integers(0, len(hata), m)]` ile birebir aynıdır. Seri içi seçim ve işaret ek rng'den.
+    """
+    gruplar: dict[str, list[float]] = {}
+    for o in kip["ornekler"]:
+        gruplar.setdefault(o["seri"], []).append(float(o["hata"]))
+    seriler = list(gruplar.values())
+    s = rng.integers(0, len(seriler), m)
+    boy = np.array([len(g) for g in seriler])
+    if boy.max() > 1:
+        ic_sira = np.minimum((rng_ek.random(m) * boy[s]).astype(int), boy[s] - 1)
+    else:
+        ic_sira = np.zeros(m, dtype=int)
+    h = np.array([seriler[a][b] for a, b in zip(s, ic_sira)], dtype=float)
+    if kip["uygulama"] == "simetrik":
+        h = np.abs(h) * np.where(rng_ek.random(m) < 0.5, -1.0, 1.0)
+    return h
 
 
 @dataclass(frozen=True)
@@ -75,13 +126,26 @@ class KayitliModel:
     params: dict                         # ayarlanmış {"K", "rho_p"}
     loso: list                           # seri dışarıda bırakma (K, ρ_p) çiftleri
     iliskiler: M.JcaIliskileri | None    # yalnızca M4
-    hata_ornekleri: list                 # 500–2000 Hz ort. (tahmin − ölçüm), sınama numuneleri
-    hata_kaynagi: str
+    hata_ornekleri: list                 # ANA kipin 500–2000 Hz ort. (tahmin − ölçüm) örnekleri
+    hata_kaynagi: str                    # ana kipin kaynağı: "ic_sinama" | "dis_sinama" | "yok ..."
     ic_mae: float | None
     dis_mae: float | None
     numune_sayisi: int
     tarih: str
     kuramsal: bool = False
+    hata_kipleri: dict = field(default_factory=dict)   # {kip: {kaynak, uygulama, ornekler: [{seri, numune_id, hata}]}}
+    ana_hata_kipi: str = ANA_KIP
+
+    def hata_kipi(self, kip: str) -> dict:
+        """Kipin hata verisi. Kip kaydı yoksa (eski model.json, elle ayarlanmış model):
+        hata_ornekleri işaretli, her örnek ayrı seri sayılır (önceki davranış)."""
+        if kip not in HATA_KIPLERI:
+            raise ValueError(f"bilinmeyen hata kipi: {kip} (geçerli: {', '.join(HATA_KIPLERI)})")
+        if self.hata_kipleri and kip in self.hata_kipleri:
+            return self.hata_kipleri[kip]
+        return {"kaynak": self.hata_kaynagi, "uygulama": "isaretli",
+                "ornekler": [{"seri": str(i), "numune_id": "", "hata": float(h)}
+                             for i, h in enumerate(self.hata_ornekleri)]}
 
     @property
     def ad(self) -> str:
@@ -103,19 +167,22 @@ class KayitliModel:
         if kod is None or kod == "M0":
             raise ValueError("hedef tahmini için seçilmiş fiziksel bir model gerekli")
         ms = secim.sonuclar[kod]
-        hata, kaynak = _bant_hatalari(secim, kod)
+        kipler = hata_kiplerini_cikar(secim, kod)
+        ana = kipler[ANA_KIP]
         dis = ms.ozetler.get("dis_sinama")
         return cls(
             kod=kod,
             params={k: float(v) for k, v in ms.kalibrasyon.params.items() if k in ("K", "rho_p")},
             loso=[{k: float(v) for k, v in c.items() if k in ("K", "rho_p")} for c in ms.loso],
             iliskiler=ms.kalibrasyon.iliskiler,
-            hata_ornekleri=[float(x) for x in hata],
-            hata_kaynagi=kaynak,
+            hata_ornekleri=[o["hata"] for o in ana["ornekler"]],
+            hata_kaynagi=ana["kaynak"],
             ic_mae=None if ms.ic_mae is None else float(ms.ic_mae),
             dis_mae=None if dis is None else float(dis.mae),
             numune_sayisi=numune_sayisi,
             tarih=tarih or datetime.now().isoformat(timespec="seconds"),
+            hata_kipleri=kipler,
+            ana_hata_kipi=ANA_KIP,
         )
 
     @classmethod
@@ -140,7 +207,8 @@ class KayitliModel:
             il = M.JcaIliskileri(il["c_t"], il["s"], il["r"], il["n"], tuple(il["phi_araligi"]),
                                  tuple(il["sigma_araligi"]), {k: tuple(x) for k, x in il.get("yayilim", {}).items()})
         return cls(v["model_kodu"], v["params"], v["loso"], il, v["hata_ornekleri"], v["hata_kaynagi"],
-                   v["ic_mae"], v["dis_mae"], v["numune_sayisi"], v["tarih"], v.get("kuramsal", False))
+                   v["ic_mae"], v["dis_mae"], v["numune_sayisi"], v["tarih"], v.get("kuramsal", False),
+                   v.get("hata_kipleri", {}), v.get("ana_hata_kipi", ANA_KIP))
 
 
 def model_yukle(dosya: Path = MODEL_DOSYASI) -> KayitliModel:
@@ -165,17 +233,46 @@ class HedefSonucu:
     model_hatasi_kaynagi: str
     n: int
     frekanslar: np.ndarray = field(default_factory=lambda: HEDEF_FREKANSLAR)   # alfa_* dizilerinin frekansları
+    hata_kipi: str = ANA_KIP
+    kirpilan_oran: float = 0.0           # kırpmadan önce ᾱ > 1 olan (1'e kırpılan) simülasyon oranı
+    ort_ham_p50_p95: tuple = ()          # kırpmadan önceki ᾱ: (P50, P95)
+
+
+def katman2_uygula(ort_param: np.ndarray, hata: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
+    """(kırpılmış ᾱ, kırpmadan önceki ᾱ, 1'e kırpılan oran). Hata ÇIKARILIR, sonra [0, 1]'e kırpılır."""
+    ham = np.asarray(ort_param, dtype=float) - np.asarray(hata, dtype=float)
+    return np.clip(ham, 0, 1), ham, float(np.mean(ham > 1))
+
+
+def _kaynak_metni(kip: dict) -> str:
+    ad = KAYNAK_ADLARI.get(kip["kaynak"], kip["kaynak"])
+    if kip["uygulama"] == "simetrik":
+        ad += ", mutlak değer, rastgele işaret"
+    if kip["uygulama"] != "yok" and kip["kaynak"] in KAYNAK_ADLARI:
+        ad += f"; {len({o['seri'] for o in kip['ornekler']})} seri, seri ağırlıklı"
+    return ad
 
 
 def hedef_tahmini(girdi: M.PanelGirdisi, secim, model_kodu: str | None = None, n: int = 400,
                   tohum: int = 2026, maliyet_girdileri: ML.MaliyetGirdileri | None = None,
                   yogunluk_tol=0.10, kalinlik_tol=0.05, tane_araligi=(0.001, 0.002),
-                  frekanslar=HEDEF_FREKANSLAR) -> HedefSonucu:
+                  frekanslar=HEDEF_FREKANSLAR, hata_kipi: str = ANA_KIP) -> HedefSonucu:
     """secim: analizin SecimSonucu'su veya model.json'dan yüklenen KayitliModel.
 
     frekanslar: eğrilerin hesaplanacağı bantlar (ör. 250–2000 Hz). Ortalama α ve
     olasılıklar her zaman yalnızca 500–2000 Hz bantlarından hesaplanır.
+    hata_kipi: "ic" (ana sonuç), "temkinli" veya "dis" (yalnızca duyarlılık).
     """
+    return hedef_tahminleri(girdi, secim, model_kodu, n, tohum, maliyet_girdileri, yogunluk_tol,
+                            kalinlik_tol, tane_araligi, frekanslar, kipler=(hata_kipi,))[hata_kipi]
+
+
+def hedef_tahminleri(girdi: M.PanelGirdisi, secim, model_kodu: str | None = None, n: int = 400,
+                     tohum: int = 2026, maliyet_girdileri: ML.MaliyetGirdileri | None = None,
+                     yogunluk_tol=0.10, kalinlik_tol=0.05, tane_araligi=(0.001, 0.002),
+                     frekanslar=HEDEF_FREKANSLAR, kipler=HATA_KIPLERI) -> dict[str, HedefSonucu]:
+    """Katman 1 bir kez hesaplanır; her kip için katman 2, rng durumunun bir kopyasıyla uygulanır.
+    Böylece her kipin sonucu, o kiple ayrı çağrılmış hedef_tahmini ile birebir aynıdır."""
     model = secim if isinstance(secim, KayitliModel) else KayitliModel.secimden(secim, model_kodu)
     kod = model.kod
     f = np.asarray(frekanslar, dtype=float)
@@ -204,9 +301,17 @@ def hedef_tahmini(girdi: M.PanelGirdisi, secim, model_kodu: str | None = None, n
     A = np.array(egriler)
     gecerli = np.array(gecerli)
     ort_param = A[:, hedef_bantlari].mean(axis=1)
+    q = lambda x: tuple(float(v) for v in np.percentile(x, [5, 50, 95]))  # noqa: E731
+    sonuc = {}
+    for kip_adi in kipler:
+        sonuc[kip_adi] = _katman2(model.hata_kipi(kip_adi), kip_adi, copy.deepcopy(rng), tohum, girdi, kod,
+                                  A, gecerli, rho, t, ort_param, maliyet_girdileri, f, q)
+    return sonuc
 
-    hata, kaynak = np.array(model.hata_ornekleri, dtype=float), model.hata_kaynagi
-    ort_toplam = np.clip(ort_param - hata[rng.integers(0, len(hata), len(ort_param))], 0, 1)
+
+def _katman2(kip, kip_adi, rng, tohum, girdi, kod, A, gecerli, rho, t, ort_param, maliyet_girdileri, f, q):
+    hata = hata_ornekle(kip, len(ort_param), rng, np.random.default_rng([tohum, 7]))
+    ort_toplam, ham, kirpilan = katman2_uygula(ort_param, hata)
     p_ak = float(np.mean(ort_toplam >= sabitler.HEDEF_ALFA))
 
     c_q = p_m = p_b = indeks = None
@@ -219,23 +324,30 @@ def hedef_tahmini(girdi: M.PanelGirdisi, secim, model_kodu: str | None = None, n
         med_a = float(np.median(ort_toplam))
         indeks = 0.01 * c_q[1] / med_a if med_a > 0 else None
 
-    q = lambda x: tuple(float(v) for v in np.percentile(x, [5, 50, 95]))  # noqa: E731
     return HedefSonucu(girdi, kod, np.median(A, axis=0), np.percentile(A, 5, axis=0), np.percentile(A, 95, axis=0),
-                       q(ort_param), q(ort_toplam), p_ak, c_q, p_m, p_b, indeks, kaynak, len(A), f)
+                       q(ort_param), q(ort_toplam), p_ak, c_q, p_m, p_b, indeks, _kaynak_metni(kip), len(A), f,
+                       kip_adi, kirpilan, (float(np.median(ham)), float(np.percentile(ham, 95))))
 
 
-def senaryolar(secim, model_kodu=None, baglayici="sitrik_asit", n=300, maliyet_girdileri=None,
-               izgara=SENARYO_IZGARASI) -> list[HedefSonucu]:
+def senaryo_kipleri(secim, model_kodu=None, baglayici="sitrik_asit", n=300, maliyet_girdileri=None,
+                    izgara=SENARYO_IZGARASI, kipler=HATA_KIPLERI) -> list[dict[str, HedefSonucu]]:
+    """Her senaryo için {kip: HedefSonucu}; geçersiz (φ ≈ 0) senaryolar atlanır."""
     if not isinstance(secim, KayitliModel):
         secim = KayitliModel.secimden(secim, model_kodu)
     sonuc = []
     for rho, t, dd, D, b in itertools.product(*izgara.values()):
         try:
-            sonuc.append(hedef_tahmini(M.PanelGirdisi(rho, t, dd, D, baglayici, b), secim, model_kodu, n,
-                                       maliyet_girdileri=maliyet_girdileri))
+            sonuc.append(hedef_tahminleri(M.PanelGirdisi(rho, t, dd, D, baglayici, b), secim, model_kodu, n,
+                                          maliyet_girdileri=maliyet_girdileri, kipler=kipler))
         except ValueError:
             continue
     return sonuc
+
+
+def senaryolar(secim, model_kodu=None, baglayici="sitrik_asit", n=300, maliyet_girdileri=None,
+               izgara=SENARYO_IZGARASI, hata_kipi: str = ANA_KIP) -> list[HedefSonucu]:
+    return [s[hata_kipi] for s in senaryo_kipleri(secim, model_kodu, baglayici, n, maliyet_girdileri,
+                                                   izgara, kipler=(hata_kipi,))]
 
 
 def sirala(sonuclar: list[HedefSonucu], kabul_orani: float = 0.90) -> list[HedefSonucu]:

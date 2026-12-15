@@ -59,3 +59,9 @@ def test_seri_icinde_farkli_degerler_once_kendi_icinde_birlestirilir():
 def test_farkli_kaynaktaki_ayni_seri_adi_ayri_seridir():
     numuneler = [numune("X", 1.0, 0.1, 1.0, kaynak="K1"), numune("X", 8.0, 0.8, 8.0, kaynak="K2")]
     assert M.jca_iliskilerini_cikar(numuneler).s == pytest.approx(geo(0.1, 0.8))
+
+
+def test_en_az_iki_seri_gerekir_tek_serinin_kopyalari_esigi_gecmez():
+    tek = [numune("A", 1.0, 0.1, 1.0, numune_id=f"A-{i}") for i in range(4)]   # 4 numune, 1 seri
+    assert M.jca_iliskilerini_cikar(tek) is None
+    assert M.jca_iliskilerini_cikar(tek + [numune("B", 2.0, 0.2, 2.0)]) is not None   # 2 seri

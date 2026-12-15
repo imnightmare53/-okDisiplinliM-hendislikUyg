@@ -99,7 +99,7 @@ def test_analizden_sonra_ayarli_model_ve_belirsizlik_bandi(ortam, ayarli_model):
     ayarli_model.json_yaz(klasor / "model.json")
     sayfa = metin(istemci.get("/", query_string=R1_FORM))
     assert KURAMSAL_UYARI not in sayfa and ESKI_MODEL_UYARISI not in sayfa
-    assert "Model: M4" in sayfa and "36 numune" in sayfa and "dış sınama" in sayfa
+    assert "Model: M4" in sayfa and "36 numune" in sayfa and "kaynak: iç sınama" in sayfa   # ana sonuç: iç sınama hatası
     assert "Gölgeli bant (%5–95)" in sayfa and "Belirsizlik bandı" not in sayfa  # gösterge SVG içinde
 
 

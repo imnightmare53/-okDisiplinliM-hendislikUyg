@@ -54,19 +54,24 @@ class NumuneHatasi:
     frekanslar: np.ndarray
     olcum: np.ndarray
     tahmin: np.ndarray
+    seri: str = ""              # "kaynak/seri": model hatası seri ağırlıklı örneklenir (hedef.py)
+
+
+def _seri(n) -> str:
+    return f"{getattr(n, 'kaynak', '')}/{getattr(n, 'seri', '') or n.numune_id}"
 
 
 def numune_hatasi(n, a_tahmin, f, a_olcum) -> NumuneHatasi:
     fark = a_tahmin - a_olcum
     if not np.all(np.isfinite(fark)):
-        return NumuneHatasi(n.numune_id, n.rol, math.inf, math.inf, math.nan, {}, f, a_olcum, a_tahmin)
+        return NumuneHatasi(n.numune_id, n.rol, math.inf, math.inf, math.nan, {}, f, a_olcum, a_tahmin, _seri(n))
     bantlar = {}
     for ad, (lo, hi) in BANT_GRUPLARI.items():
         s = (f >= lo) & (f <= hi)
         if np.any(s):
             bantlar[ad] = float(np.mean(np.abs(fark[s])))
     return NumuneHatasi(n.numune_id, n.rol, float(np.mean(np.abs(fark))), float(np.sqrt(np.mean(fark ** 2))),
-                        float(np.mean(fark)), bantlar, f, a_olcum, a_tahmin)
+                        float(np.mean(fark)), bantlar, f, a_olcum, a_tahmin, _seri(n))
 
 
 @dataclass(frozen=True)
@@ -133,7 +138,7 @@ def kalibre_et(numuneler, kod: str, rho_p_sabit: float | None = None) -> Kalibra
     ortalama = ortalama_egri(numuneler)
     iliskiler = M.jca_iliskilerini_cikar(numuneler) if kod == "M4" else None
     if kod == "M4" and iliskiler is None:
-        raise ValueError("M4: kalibrasyon setinde α∞ ve Λ verilmiş en az 2 numune gerekli")
+        raise ValueError("M4: kalibrasyon setinde α∞ ve Λ verilmiş en az 2 seri gerekli")
     if kod == "M0":
         return Kalibrasyon(kod, {}, _amac(numuneler, kod, {}, None, ortalama), [], None, ortalama)
 

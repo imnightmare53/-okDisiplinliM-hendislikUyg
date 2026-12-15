@@ -130,7 +130,7 @@ def jca_iliskilerini_cikar(numuneler) -> JcaIliskileri | None:
         phis.append(phi)
         sigs.append(sig)
     numune_sayisi = sum(len(v) for v in s.values())
-    if numune_sayisi < 2:
+    if len(s) < 2:              # en az 2 SERİ (tek serinin kopyaları eşiği geçirmez)
         return None
 
     def birlestir(gruplar: dict, varsayilan: float) -> float:

@@ -15,10 +15,11 @@ python -m talas_akustik.literatur numuneler.csv alfa.csv --cikti klasor
 
 Çıktılar `veri/sonuclar/literatur/` klasörüne yazılır (git'e girmez):
 - `rapor.md`
-- `senaryolar.csv`
+- `senaryolar.csv` — ana sonuç (model hatası kipi "ic"), kırpılan oran ve kırpmadan önceki ᾱ dahil
+- `senaryolar_duyarlilik.csv` — aynı 108 senaryo, üç model hatası kipi yan yana
 - `sinama_<model>.png`
 
-Bir model seçildiyse ayrıca **`veri/model.json`** yazılır (git'te izlenir). İçinde seçilen model, ayarlanmış K ve ρ_p, seri dışarıda bırakma çiftleri, M4 ilişkileri, iç ve dış sınama MAE, model hatası örnekleri, numune sayısı ve analiz tarihi vardır. Dosyanın yeri `--model` ile değiştirilebilir.
+Bir model seçildiyse ayrıca **`veri/model.json`** yazılır (git'te izlenir). İçinde seçilen model, ayarlanmış K ve ρ_p, seri dışarıda bırakma çiftleri, M4 ilişkileri, iç ve dış sınama MAE, üç kipin model hatası örnekleri (seri adlarıyla; ana kip belirtilir), numune sayısı ve analiz tarihi vardır. Dosyanın yeri `--model` ile değiştirilebilir.
 
 Sentetik bir katalogla denemek için (gerçek veri değildir; `--model` ile gerçek `veri/model.json` korunur):
 
@@ -183,7 +184,12 @@ Kozeny-Carman bağıntısı, havanın akabildiği boşluğu ister; talaşta bu, 
 
 **4. Hata payının bileşenleri (ayrı ayrı raporlanır)**
 - **İç sınama hatası:** benzer ahşap malzemelerde beklenen tahmin başarısı
-- **Aktarım hatası (dış sınama):** farklı malzemeye aktarım başarısı. Hedef panelin tahmin aralığına model belirsizliği katmanı olarak eklenir.
+- **Aktarım hatası (dış sınama):** farklı malzemeye aktarım başarısı.
+- **Model belirsizliği katmanı (Monte Carlo katman 2):** numune başına 500–2000 Hz ortalama hata (tahmin − ölçüm) seri ağırlıklı çekilir (önce seri eşit olasılıkla, sonra o serinin bir numunesi) ve ᾱ'dan çıkarılır; sonra ᾱ [0, 1] aralığına kırpılır. Üç kip vardır:
+  - `ic` (**ana sonuç**): iç sınama hataları, işaretli.
+  - `temkinli`: dış sınama hatalarının mutlak değeri, rastgele işaretle (+/− eşit olasılık); merkezi kaydırmaz, yalnızca genişletir.
+  - `dis`: dış sınama hataları, işaretli; yalnızca duyarlılık sonucudur.
+  - Bir kipin verisi yoksa: dış sınama yoksa iç sınama, o da yoksa model hatası eklenmez.
 - **Parametre belirsizliği:**
   - (K, ρ_p) çiftleri, seri dışarıda bırakma sınamasından **birlikte** çekilir.
   - Yoğunluk ±%10 ve kalınlık ±%5 aralığında çekilir.
@@ -211,6 +217,18 @@ Düzeltme (15.12.2026, iç sınama sonuçları görüldükten **sonra** yapıld�
 - Bu değişiklik sonuçlar görüldükten sonra yapıldığı için önceden yazılmış bir kural değildir. Eski sonuçlar kayıt altında: M4 seçildi; iç sınama MAE 0,070 (iç sınama 1: 0,051, iç sınama 2: 0,083); K 6378, ρ_p 1148 kg/m³; c_t 4,18, s 0,37, r 1,86 (14 numuneden, medyan).
 - Aralıklar, seçim kuralı ve roller değişmedi. LOSO'da ilişkiler her tekrarda yeniden öğrenilmeye devam ediyor.
 
+Değişiklik (15.12.2026, dış sınama teşhisinden **sonra** yapıldı): Monte Carlo'nun model hatası katmanı. Önceden dış sınama hataları işaretli olarak ᾱ'dan çıkarılıyordu; artık ana sonuç iç sınama hatasıyla hesaplanıyor ve üç kip birlikte raporlanıyor (bkz. kural 4).
+- Nedenler:
+  - **Kapsam:** 13 dış sınama numunesinin hiçbiri kalibrasyon kapsamında değil (kuru yoğunluk 49,3–264 kg/m³, kalınlık 20–40 mm, tane boyu 0,61–4,90 mm; üçü birden).
+  - **Bağımsızlık:** 13 örneğin 9'u tek makaleden (Boubel 2021).
+  - **Malzeme biçimi:** Boubel numuneleri gevşek dolgu, Karlinasari 10 mm kalınlıkta yoğun levha; hedef panel bağlı, preslenmiş levha.
+  - **İşaretli kaydırma:** dış sınama hatalarının ortalaması −0,25 (model ölçümün altında tahmin ediyor); bu değer çıkarıldığı için tahmin ortalama +0,25 yukarı kayıyordu. Hata belirsizliği genişletmiyor, merkezi taşıyordu.
+  - **Kırpma:** kaymış ᾱ'nın büyük kısmı 1'in üstüne çıkıp 1'e kırpılıyordu; medyan 1,000 gerçek bir değer gibi okunuyordu.
+- Eski sonuç kayıt altında (dış sınama, işaretli; n 300, tohum 2026): S1 ᾱ P5–P50–P95 0,705–1,000–1,000, P(ᾱ≥0,50) 1,00, simülasyonların %53'ü 1'de kırpıldı (kırpmadan P50 1,012, P95 1,164); S2 0,622–0,921–1,000 (%30 kırpma); S3 0,666–0,959–1,000 (%40 kırpma). Bu sonuç şimdi `dis` kipinde aynen üretilir.
+- Bu değişiklik sonuçlar görüldükten sonra yapıldığı için önceden yazılmış bir kural değildir. Ana sonucun iç sınamadan gelmesi de bir sınırlılıktır: iç sınama kalibrasyonla aynı kaynaktan (Lashgari) geldiği için belirsizliği küçük gösterebilir; `temkinli` kip bu yüzden yanında verilir.
+- Roller değişmedi. Bekleyen dosyasındaki BOUB2021-R-PS4-040 (112,6 kg/m³, 40 mm, 1,77 mm) ve BOUB2021-R-PS5-040 (62,6 kg/m³, 40 mm, 3,54 mm) sayısal olarak kapsam içindedir; ancak gevşek dolgudur ve sonuç görüldükten sonra rol değiştirmemek için `destek` rolünde bırakılmıştır.
+- Aynı tarihte: M4 ilişkileri için asgari eşik "α∞ ve Λ verilmiş en az 2 numune" yerine "en az 2 seri" oldu; tek serinin kopyaları eşiği geçirmez. Mevcut katalogda sonucu değiştirmez (11 seri).
+
 ## Bilinen sınırlılıklar
 
 - Preslenmiş, sitrik asitli odun talaşı için literatürde ses yutma ölçümü bulunamadı. Bu yüzden tahminler aktarım hatasını taşır.
@@ -218,4 +236,6 @@ Düzeltme (15.12.2026, iç sınama sonuçları görüldükten **sonra** yapıld�
 - Preslemeyle parçacık yoğunluğunun artması ayrıca modellenmedi. ρ_p ayarı bu etkiyi yalnızca kalibrasyon aralığında karşılar.
 - Kapsam kuralı (sonuçlara bakılmadan, yalnızca girdilerle uygulanır): kuru levha yoğunluğu ağaç türünün yoğunluğuna eşit veya ondan büyükse numune `destek` rolüne alınır; bu numunelerde araç φ ≈ 0 hesaplar ve tahmin üretemez.
 - Kozeny-Carman'daki d, elek boyutundan türetilen temsilî bir boyuttur.
+- Kalibrasyon kapsamına giren bağımsız dış sınama verisi yoktur. Model Lashgari benzeri bağlı levhalarda doğrulanmıştır; farklı malzemelere aktarımda hata ≈ 0,2'dir (dış sınama MAE).
+- Kapsam tanımı (yoğunluk, kalınlık, tane boyu) malzeme biçimini (bağlı levha / gevşek dolgu) içermez.
 - `veri/receteler.json` dosyasındaki S1, S2 ve S3 ölçülecek levhalar değil, simülasyon senaryolarıdır.

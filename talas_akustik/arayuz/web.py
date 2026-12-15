@@ -177,7 +177,8 @@ def elle_ayarla(model: H.KayitliModel, kod: str, K: float | None) -> H.KayitliMo
     params = {"K": K if K is not None else (model.params["K"] if kod == model.kod else sabitler.K_BASLANGIC),
               "rho_p": model.params.get("rho_p", H.KURAMSAL_PARAMETRELER["rho_p"])}
     return dataclasses.replace(model, kod=kod, params=params, loso=[], hata_ornekleri=[0.0],
-                               hata_kaynagi="yok (model veya K elle değiştirildi)", kuramsal=False)
+                               hata_kaynagi="yok (model veya K elle değiştirildi)", kuramsal=False,
+                               hata_kipleri={})
 
 
 def gecerlilik(girdi: M.PanelGirdisi, model: H.KayitliModel, frekanslar) -> tuple[float, float, np.ndarray | None]:

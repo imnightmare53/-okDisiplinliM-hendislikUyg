@@ -158,7 +158,7 @@ def test_hedef_tahmini_tutarli(secim):
     h = H.hedef_tahmini(g, secim, n=200, maliyet_girdileri=ML.maliyet_girdilerini_oku())
     assert 0 <= h.p_birlikte <= min(h.p_akustik, h.p_maliyet) <= 1
     assert h.ort_p5_p50_p95_toplam[0] <= h.ort_p5_p50_p95_toplam[1] <= h.ort_p5_p50_p95_toplam[2]
-    assert h.model_hatasi_kaynagi.startswith("dış sınama")
+    assert h.model_hatasi_kaynagi.startswith("iç sınama") and h.hata_kipi == "ic"   # ana sonuç
     h2 = H.hedef_tahmini(g, secim, n=200, maliyet_girdileri=ML.maliyet_girdilerini_oku())
     assert h.ort_p5_p50_p95_toplam == h2.ort_p5_p50_p95_toplam
 
@@ -175,6 +175,10 @@ def test_rapor_uretilir(tmp_path):
     for baslik in ("## 1. Katalog", "## 2. Kod", "## 3. Kalibrasyon", "## 4. Hedef panel", "## 5. Sınırlılıklar"):
         assert baslik in metin
     assert (tmp_path / "c" / "senaryolar.csv").exists()
+    assert "kirpilan_oran" in (tmp_path / "c" / "senaryolar.csv").read_text(encoding="utf-8").splitlines()[0]
+    duyarlilik = (tmp_path / "c" / "senaryolar_duyarlilik.csv").read_text(encoding="utf-8").splitlines()
+    assert all(f"{k}_alfa_ort_p50" in duyarlilik[0] for k in H.HATA_KIPLERI) and len(duyarlilik) > 1
+    assert "Ana sonuçta iç sınama hatası kullanılmıştır" in metin and "malzeme biçimini" in metin
 
 
 # ---------- model.json (kalıcı analiz sonucu) ----------
@@ -187,7 +191,12 @@ def test_analiz_model_json_yazar(tmp_path):
     assert set(veri["params"]) == {"K", "rho_p"} and len(veri["loso"]) >= 2
     assert veri["iliskiler"]["c_t"] > 0
     assert veri["ic_mae"] < 0.05 and veri["dis_mae"] is not None
-    assert len(veri["hata_ornekleri"]) == 3 and veri["hata_kaynagi"].startswith("dış sınama")
+    assert veri["hata_kaynagi"] == "ic_sinama" and veri["ana_hata_kipi"] == "ic"
+    kipler = veri["hata_kipleri"]
+    assert set(kipler) == {"ic", "temkinli", "dis"}
+    assert [o["hata"] for o in kipler["ic"]["ornekler"]] == veri["hata_ornekleri"]
+    assert len(kipler["dis"]["ornekler"]) == 3 and kipler["temkinli"]["uygulama"] == "simetrik"
+    assert all(o["seri"] and o["numune_id"] for k in kipler.values() for o in k["ornekler"])
     assert veri["numune_sayisi"] == 36 and veri["tarih"]
 
 

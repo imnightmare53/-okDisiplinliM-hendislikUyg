@@ -4,7 +4,9 @@
 
 Çıktılar (veri/sonuclar/literatur/):
     rapor.md            — bütün aşamaların sonuçları, önceden yazılmış kurallarla
-    senaryolar.csv      — hedef panel senaryoları (ᾱ aralığı, olasılıklar, maliyet)
+    senaryolar.csv      — hedef panel senaryoları, ANA sonuç (iç sınama hatası): ᾱ aralığı,
+                          olasılıklar, kırpma, maliyet
+    senaryolar_duyarlilik.csv — aynı senaryolar, üç model hatası kipi yan yana
     sinama_<model>.png  — sınama numunelerinde ölçüm ↔ tahmin
 Ayrıca, bir model seçildiyse veri/model.json (git'te izlenir): simülasyon ve teknik
 föyün kullandığı seçilmiş model ve parametreleri (hedef.KayitliModel).
@@ -28,9 +30,45 @@ from talas_akustik.literatur import modeller as M  # noqa: E402
 
 CIKTI = Path(__file__).resolve().parents[2] / "veri" / "sonuclar" / "literatur"
 
+# veri/receteler.json'daki S1–S3 (t 20 mm, d 1,5 mm, D 30 mm, %20 sitrik asit; yalnızca yoğunluk farklı)
+REFERANS_SENARYOLAR = {"S1": 320.0, "S2": 240.0, "S3": 400.0}
+HATA_KIPI_ACIKLAMASI = (
+    "Ana sonuçta iç sınama hatası kullanılmıştır, çünkü kalibrasyon kapsamına giren bağımsız dış sınama "
+    "verisi yoktur; bu hata aynı kaynaktan geldiği için belirsizliği küçük gösterebilir; 'temkinli' sütun "
+    "farklı malzemelere aktarım belirsizliğini gösterir; 'dis' kipi tahmini sistematik kaydırdığı için "
+    "yalnızca duyarlılık sonucudur.")
+
 
 def _f(x, b=3):
     return "—" if x is None else f"{x:.{b}f}".replace(".", ",")
+
+
+def _senaryo_anahtari(g) -> tuple:
+    return (g.yogunluk, g.kalinlik * 1000, g.tane_boyutu * 1000, g.hava_boslugu * 1000, g.baglayici_orani * 100)
+
+
+def _kip_karsilastirmasi(kipli) -> list[str]:
+    """S1–S3 için üç hata kipi yan yana."""
+    s = ["\n### Model hatası kipleri: S1–S3 (t 20 mm, d 1,5 mm, D 30 mm, %20 sitrik asit)\n",
+         HATA_KIPI_ACIKLAMASI + "\n",
+         "| Senaryo | Kip | Hata kaynağı | ᾱ P50 | P5–P95 | P(ᾱ≥0,50) | 1'de kırpılan | Kırpmadan P50 |",
+         "|---|---|---|---|---|---|---|---|"]
+    bulunan = 0
+    for ad, rho in REFERANS_SENARYOLAR.items():
+        for k in kipli:
+            g = k[H.ANA_KIP].girdi
+            if (g.yogunluk, g.kalinlik, g.tane_boyutu, g.hava_boslugu, g.baglayici_orani) == (rho, 0.020, 0.0015, 0.030, 0.20):
+                bulunan += 1
+                for kip in H.HATA_KIPLERI:
+                    x = k[kip]
+                    a = x.ort_p5_p50_p95_toplam
+                    s.append(f"| {ad} ({rho:.0f} kg/m³) | {kip}{' (ana)' if kip == H.ANA_KIP else ''} | "
+                             f"{x.model_hatasi_kaynagi} | {_f(a[1])} | {_f(a[0])}–{_f(a[2])} | {_f(x.p_akustik)} | "
+                             f"%{100 * x.kirpilan_oran:.0f} | {_f(x.ort_ham_p50_p95[0])} |")
+    if not bulunan:
+        return []
+    s.append("\nÜç kipin tamamı (108 senaryo) `senaryolar_duyarlilik.csv` dosyasında.")
+    return s
 
 
 def sinama_grafigi(ms, dosya: Path, en_fazla: int = 6):
@@ -142,23 +180,39 @@ def calistir(numune_dosyasi=KT.KATALOG_KLASORU / "numuneler.csv", alfa_dosyasi=K
     if secim.secilen and secim.secilen != "M0":
         H.KayitliModel.secimden(secim, numune_sayisi=len(katalog)).json_yaz(model_dosyasi)
         mg = ML.maliyet_girdilerini_oku(Path(maliyet_dosyasi)) if Path(maliyet_dosyasi).exists() else None
-        sen = H.sirala(H.senaryolar(secim, n=n_mc, maliyet_girdileri=mg))
+        kipli = H.senaryo_kipleri(secim, n=n_mc, maliyet_girdileri=mg)
+        sen = H.sirala([k[H.ANA_KIP] for k in kipli])
         with open(cikti / "senaryolar.csv", "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(["yogunluk_kgm3", "kalinlik_mm", "tane_mm", "hava_boslugu_mm", "baglayici_yuzde",
                         "alfa_ort_p5", "alfa_ort_p50", "alfa_ort_p95", "p_akustik",
+                        "kirpilan_oran", "alfa_ort_kirpmasiz_p50", "alfa_ort_kirpmasiz_p95",
                         "maliyet_p5", "maliyet_p50", "maliyet_p95", "p_maliyet", "p_birlikte", "indeks"])
             for x in sen:
                 g = x.girdi
-                w.writerow([g.yogunluk, g.kalinlik * 1000, g.tane_boyutu * 1000, g.hava_boslugu * 1000,
-                            g.baglayici_orani * 100, *[round(v, 3) for v in x.ort_p5_p50_p95_toplam],
-                            round(x.p_akustik, 3), *([round(v, 1) for v in x.maliyet_p5_p50_p95] if x.maliyet_p5_p50_p95 else ["", "", ""]),
+                w.writerow([*_senaryo_anahtari(g), *[round(v, 3) for v in x.ort_p5_p50_p95_toplam],
+                            round(x.p_akustik, 3), round(x.kirpilan_oran, 3), *[round(v, 3) for v in x.ort_ham_p50_p95],
+                            *([round(v, 1) for v in x.maliyet_p5_p50_p95] if x.maliyet_p5_p50_p95 else ["", "", ""]),
                             "" if x.p_maliyet is None else round(x.p_maliyet, 3),
                             "" if x.p_birlikte is None else round(x.p_birlikte, 3),
                             "" if x.indeks is None else round(x.indeks, 2)])
+        with open(cikti / "senaryolar_duyarlilik.csv", "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(["yogunluk_kgm3", "kalinlik_mm", "tane_mm", "hava_boslugu_mm", "baglayici_yuzde"]
+                       + [f"{k}_{c}" for k in H.HATA_KIPLERI
+                          for c in ("alfa_ort_p50", "alfa_ort_p5", "alfa_ort_p95", "p_akustik", "kirpilan_oran")])
+            for k in kipli:
+                satir = list(_senaryo_anahtari(k[H.ANA_KIP].girdi))
+                for kip in H.HATA_KIPLERI:
+                    x = k[kip]
+                    a = x.ort_p5_p50_p95_toplam
+                    satir += [round(a[1], 3), round(a[0], 3), round(a[2], 3), round(x.p_akustik, 3), round(x.kirpilan_oran, 3)]
+                w.writerow(satir)
         s.append(f"\n## 4. Hedef panel senaryoları ({len(sen)} senaryo, model {secim.secilen})\n")
         if sen:
-            s.append(f"Model hatası kaynağı: {sen[0].model_hatasi_kaynagi}. ᾱ: 500–2000 Hz yedi bandın eşit ağırlıklı ortalaması.")
+            s.append(f"**Ana sonuç: model hatası kipi \"{H.ANA_KIP}\"** ({sen[0].model_hatasi_kaynagi}). "
+                     "ᾱ: 500–2000 Hz yedi bandın eşit ağırlıklı ortalaması; model hatası ᾱ'dan çıkarılır, "
+                     "sonra [0, 1] aralığına kırpılır.")
             if mg:
                 s.append(f"Maliyet fiyat tarihi: {mg.tarih}; hedef {mg.hedef_tl_m2:.0f} TL/m².\n")
             s.append("| ρ | t (mm) | d (mm) | D (mm) | b (%) | ᾱ P5–P50–P95 | P(ᾱ≥0,50) | Maliyet P50 (TL/m²) | P(birlikte) |")
@@ -170,6 +224,7 @@ def calistir(numune_dosyasi=KT.KATALOG_KLASORU / "numuneler.csv", alfa_dosyasi=K
                          f"{g.baglayici_orani*100:.0f} | {_f(a[0], 2)}–{_f(a[1], 2)}–{_f(a[2], 2)} | {_f(x.p_akustik, 2)} | "
                          f"{_f(x.maliyet_p5_p50_p95[1], 0) if x.maliyet_p5_p50_p95 else '—'} | {_f(x.p_birlikte, 2)} |")
             s.append("\nİlk 12 senaryo gösterildi; tamamı `senaryolar.csv` dosyasında.")
+            s += _kip_karsilastirmasi(kipli)
         if mg:
             ref = M.PanelGirdisi(320, 0.020, 0.0015, 0.030, "sitrik_asit", 0.20)
             s.append("\n### Maliyet tornado (320 kg/m³, 20 mm, %20 sitrik asit)\n")
@@ -181,5 +236,8 @@ def calistir(numune_dosyasi=KT.KATALOG_KLASORU / "numuneler.csv", alfa_dosyasi=K
     s.append("- Bağlayıcının gözenekleri kapatma etkisi modelde yalnızca katı hacmi olarak vardır; oran etkisi zayıf görünür.")
     s.append("- Kozeny-Carman'da d, elek boyutundan türetilen temsilî boyuttur; yassı tanelerde akışı belirleyen boyut daha küçüktür.")
     s.append("- Presleme ile parçacık yoğunluğunun artması ayrı modellenmemiştir; ρ_p ayarı bunu yalnızca kalibrasyon aralığında karşılar.")
+    s.append("- Kalibrasyon kapsamına giren bağımsız dış sınama verisi yoktur; model Lashgari benzeri bağlı levhalarda "
+             "doğrulanmıştır. Farklı malzemelere aktarımda hata ≈ 0,2'dir (dış sınama MAE).")
+    s.append("- Kapsam tanımı (yoğunluk, kalınlık, tane boyu) malzeme biçimini (bağlı levha / gevşek dolgu) içermez.")
     (cikti / "rapor.md").write_text("\n".join(s) + "\n", encoding="utf-8")
     return cikti / "rapor.md"
