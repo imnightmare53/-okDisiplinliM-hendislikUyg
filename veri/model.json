@@ -1,0 +1,305 @@
+{
+  "model_kodu": "M4",
+  "model_adi": "JCA ilişkiler + KC (taneler arası φ)",
+  "params": {
+    "K": 5566.160284587391,
+    "rho_p": 943.7685636960648
+  },
+  "loso": [
+    {
+      "K": 4978.608901657252,
+      "rho_p": 920.7415116063661
+    },
+    {
+      "K": 5300.933731967179,
+      "rho_p": 968.9649598824078
+    },
+    {
+      "K": 4911.097925346202,
+      "rho_p": 941.8713037444887
+    },
+    {
+      "K": 6177.12042304495,
+      "rho_p": 1021.8080205660035
+    },
+    {
+      "K": 5143.202456949123,
+      "rho_p": 936.8037128232259
+    },
+    {
+      "K": 5443.164960436305,
+      "rho_p": 957.5486751942242
+    },
+    {
+      "K": 6140.043575671256,
+      "rho_p": 990.9315265861171
+    },
+    {
+      "K": 5603.923094366042,
+      "rho_p": 948.3312719382798
+    },
+    {
+      "K": 6882.168942783551,
+      "rho_p": 1011.7514187441216
+    },
+    {
+      "K": 5133.903078670564,
+      "rho_p": 846.0407450513253
+    },
+    {
+      "K": 5813.327825645124,
+      "rho_p": 890.7600557532921
+    },
+    {
+      "K": 5419.717244977252,
+      "rho_p": 901.8004098384581
+    }
+  ],
+  "iliskiler": {
+    "c_t": 4.625570417932714,
+    "s": 0.46194534334278703,
+    "r": 2.0830304882177457,
+    "n": 14,
+    "phi_araligi": [
+      0.633,
+      0.725
+    ],
+    "sigma_araligi": [
+      5310.0,
+      6390.0
+    ],
+    "yayilim": {
+      "c_t": [
+        0.9956962025316458,
+        9.157894736842104
+      ],
+      "s": [
+        0.22940451377256402,
+        0.8839415862490871
+      ],
+      "r": [
+        1.287128712871287,
+        3.476923076923077
+      ]
+    }
+  },
+  "hata_ornekleri": [
+    0.0656164482755316,
+    0.06010180343944539,
+    0.07417272474330863,
+    0.08796827137637786,
+    0.0881501635645978,
+    0.03645067944330449,
+    -0.0005428614000442533,
+    0.0462031540214191,
+    0.041055603682279215,
+    -0.012651883254706231
+  ],
+  "hata_kaynagi": "ic_sinama",
+  "ic_mae": 0.058801195089738266,
+  "dis_mae": 0.20942955735865973,
+  "numune_sayisi": 39,
+  "tarih": "2026-12-15T16:45:21",
+  "kuramsal": false,
+  "hata_kipleri": {
+    "ic": {
+      "kaynak": "ic_sinama",
+      "uygulama": "isaretli",
+      "ornekler": [
+        {
+          "seri": "Lashgari 2024/LASH-04",
+          "numune_id": "LASH2024-04",
+          "hata": 0.0656164482755316
+        },
+        {
+          "seri": "Lashgari 2024/LASH-08",
+          "numune_id": "LASH2024-08",
+          "hata": 0.06010180343944539
+        },
+        {
+          "seri": "Lashgari 2024/LASH-12",
+          "numune_id": "LASH2024-12",
+          "hata": 0.07417272474330863
+        },
+        {
+          "seri": "Lashgari 2024/LASH-12",
+          "numune_id": "LASH2024-12-H10",
+          "hata": 0.08796827137637786
+        },
+        {
+          "seri": "Lashgari 2024/LASH-12",
+          "numune_id": "LASH2024-12-H30",
+          "hata": 0.0881501635645978
+        },
+        {
+          "seri": "Lashgari 2024/LASH-13",
+          "numune_id": "LASH2024-13",
+          "hata": 0.03645067944330449
+        },
+        {
+          "seri": "Lashgari 2024/LASH-14",
+          "numune_id": "LASH2024-14",
+          "hata": -0.0005428614000442533
+        },
+        {
+          "seri": "Lashgari 2024/LASH-15",
+          "numune_id": "LASH2024-15",
+          "hata": 0.0462031540214191
+        },
+        {
+          "seri": "Lashgari 2024/LASH-16",
+          "numune_id": "LASH2024-16",
+          "hata": 0.041055603682279215
+        },
+        {
+          "seri": "Lashgari 2024/LASH-20",
+          "numune_id": "LASH2024-20",
+          "hata": -0.012651883254706231
+        }
+      ]
+    },
+    "temkinli": {
+      "kaynak": "dis_sinama",
+      "uygulama": "simetrik",
+      "ornekler": [
+        {
+          "seri": "Cottone 2023/cottone-CC",
+          "numune_id": "COT-CC",
+          "hata": -0.11148741066167099
+        },
+        {
+          "seri": "Cottone 2023/cottone-CF",
+          "numune_id": "COT-CF",
+          "hata": 0.03990160722845493
+        },
+        {
+          "seri": "Karlinasari 2012/KARL-01",
+          "numune_id": "KARL2012-01",
+          "hata": -0.2527074568039837
+        },
+        {
+          "seri": "Karlinasari 2012/KARL-03",
+          "numune_id": "KARL2012-03",
+          "hata": -0.3482862163044375
+        },
+        {
+          "seri": "Boubel 2021/BOUB-R-PS3-080",
+          "numune_id": "BOUB2021-R-PS3-080",
+          "hata": -0.05704066930340235
+        },
+        {
+          "seri": "Boubel 2021/BOUB-R-PS4-080",
+          "numune_id": "BOUB2021-R-PS4-080",
+          "hata": -0.18939436314343028
+        },
+        {
+          "seri": "Boubel 2021/BOUB-R-PS5-080",
+          "numune_id": "BOUB2021-R-PS5-080",
+          "hata": -0.4082733174910332
+        },
+        {
+          "seri": "Boubel 2021/BOUB-R-PS6-080",
+          "numune_id": "BOUB2021-R-PS6-080",
+          "hata": -0.3998340644524029
+        },
+        {
+          "seri": "Boubel 2021/BOUB-R-PS7-080",
+          "numune_id": "BOUB2021-R-PS7-080",
+          "hata": -0.3791553332510159
+        },
+        {
+          "seri": "Boubel 2021/BOUB-R-PS8-080",
+          "numune_id": "BOUB2021-R-PS8-080",
+          "hata": -0.37907673615321835
+        },
+        {
+          "seri": "Boubel 2021/BOUB-B-PS4-080",
+          "numune_id": "BOUB2021-B-PS4-080",
+          "hata": -0.11376692060262036
+        },
+        {
+          "seri": "Boubel 2021/BOUB-B-PS5-080",
+          "numune_id": "BOUB2021-B-PS5-080",
+          "hata": -0.2688246206448929
+        },
+        {
+          "seri": "Boubel 2021/BOUB-B-PS7-080",
+          "numune_id": "BOUB2021-B-PS7-080",
+          "hata": -0.32602369034883344
+        }
+      ]
+    },
+    "dis": {
+      "kaynak": "dis_sinama",
+      "uygulama": "isaretli",
+      "ornekler": [
+        {
+          "seri": "Cottone 2023/cottone-CC",
+          "numune_id": "COT-CC",
+          "hata": -0.11148741066167099
+        },
+        {
+          "seri": "Cottone 2023/cottone-CF",
+          "numune_id": "COT-CF",
+          "hata": 0.03990160722845493
+        },
+        {
+          "seri": "Karlinasari 2012/KARL-01",
+          "numune_id": "KARL2012-01",
+          "hata": -0.2527074568039837
+        },
+        {
+          "seri": "Karlinasari 2012/KARL-03",
+          "numune_id": "KARL2012-03",
+          "hata": -0.3482862163044375
+        },
+        {
+          "seri": "Boubel 2021/BOUB-R-PS3-080",
+          "numune_id": "BOUB2021-R-PS3-080",
+          "hata": -0.05704066930340235
+        },
+        {
+          "seri": "Boubel 2021/BOUB-R-PS4-080",
+          "numune_id": "BOUB2021-R-PS4-080",
+          "hata": -0.18939436314343028
+        },
+        {
+          "seri": "Boubel 2021/BOUB-R-PS5-080",
+          "numune_id": "BOUB2021-R-PS5-080",
+          "hata": -0.4082733174910332
+        },
+        {
+          "seri": "Boubel 2021/BOUB-R-PS6-080",
+          "numune_id": "BOUB2021-R-PS6-080",
+          "hata": -0.3998340644524029
+        },
+        {
+          "seri": "Boubel 2021/BOUB-R-PS7-080",
+          "numune_id": "BOUB2021-R-PS7-080",
+          "hata": -0.3791553332510159
+        },
+        {
+          "seri": "Boubel 2021/BOUB-R-PS8-080",
+          "numune_id": "BOUB2021-R-PS8-080",
+          "hata": -0.37907673615321835
+        },
+        {
+          "seri": "Boubel 2021/BOUB-B-PS4-080",
+          "numune_id": "BOUB2021-B-PS4-080",
+          "hata": -0.11376692060262036
+        },
+        {
+          "seri": "Boubel 2021/BOUB-B-PS5-080",
+          "numune_id": "BOUB2021-B-PS5-080",
+          "hata": -0.2688246206448929
+        },
+        {
+          "seri": "Boubel 2021/BOUB-B-PS7-080",
+          "numune_id": "BOUB2021-B-PS7-080",
+          "hata": -0.32602369034883344
+        }
+      ]
+    }
+  },
+  "ana_hata_kipi": "ic"
+}
