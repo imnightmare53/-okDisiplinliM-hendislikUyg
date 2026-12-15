@@ -3,6 +3,7 @@
 Sayılar sentetiktir.
 """
 
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -153,3 +154,5 @@ def test_eski_model_json_hata_ornekleriyle_calisir(tmp_path):
     okunan = H.KayitliModel.json_oku(yol)
     k = okunan.hata_kipi("ic")
     assert [o["hata"] for o in k["ornekler"]] == DIS and len({o["seri"] for o in k["ornekler"]}) == 13
+    eski_metin = H.KayitliModel.json_oku(replace(eski, hata_kaynagi="dış sınama (aktarım)").json_yaz(tmp_path / "m2.json"))
+    assert eski_metin.hata_kipi("ic")["kaynak"] == "dis_sinama"

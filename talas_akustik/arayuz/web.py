@@ -169,6 +169,30 @@ def model_secenekleri(model: H.KayitliModel) -> dict:
             if k != "M0" and (k != "M4" or model.iliskiler is not None)}
 
 
+def hata_ayrimi_metni(model: H.KayitliModel) -> str:
+    """α aralığının hangi model hatasına dayandığı; dış sınama hatası ondan büyükse ayrıca söylenir."""
+    kip = model.hata_kipi(model.ana_hata_kipi)
+    if kip["kaynak"] == "ic_sinama":
+        seri = len({o["seri"] for o in kip["ornekler"]})
+        metin = (f"α aralığı ve olasılık iç sınama hatasına dayanır (MAE {tr(model.ic_mae, 3)}; {seri} seri)."
+                 if model.ic_mae is not None else f"α aralığı ve olasılık iç sınama hatasına dayanır ({seri} seri).")
+        if model.dis_mae is None:
+            return metin + " Dış sınama verisi yok."
+        if model.ic_mae is None or model.dis_mae > model.ic_mae:
+            return metin + f" Dış sınamada hata daha büyüktür (MAE {tr(model.dis_mae, 3)}); bu aralık onu kapsamaz."
+        return metin + f" Dış sınama MAE {tr(model.dis_mae, 3)}."
+    if kip["kaynak"] == "dis_sinama":
+        return (f"α aralığı ve olasılık dış sınama hatasına dayanır"
+                f"{f' (MAE {tr(model.dis_mae, 3)})' if model.dis_mae is not None else ''}.")
+    return f"α aralığına model hatası eklenmedi: {kip['kaynak']}."
+
+
+def temkinli_var(model: H.KayitliModel) -> bool:
+    """Temkinli kip yalnızca analizde dış sınama hatalarıyla kurulduysa gösterilir."""
+    k = model.hata_kipleri.get("temkinli") if model.hata_kipleri else None
+    return bool(k) and k.get("kaynak") == "dis_sinama" and k.get("uygulama") == "simetrik"
+
+
 def elle_ayarla(model: H.KayitliModel, kod: str, K: float | None) -> H.KayitliModel:
     """Gelişmiş ayarlar: model veya K elle değiştirildiyse. LOSO ve model hatası
     yalnızca analizde ayarlanan modele ait olduğu için bırakılır."""
@@ -308,7 +332,9 @@ def create_app(ayarlar: dict | None = None) -> Flask:
             bantlar = np.array(sabitler.DEGERLENDIRME_BANTLARI, dtype=float)
             girdi = panel(recete)
             try:
-                h = H.hedef_tahmini(girdi, kullanilan, n=N_DENEME, maliyet_girdileri=mg, frekanslar=bantlar)
+                kipler = (kullanilan.ana_hata_kipi, "temkinli") if temkinli_var(kullanilan) else (kullanilan.ana_hata_kipi,)
+                hk = H.hedef_tahminleri(girdi, kullanilan, n=N_DENEME, maliyet_girdileri=mg, frekanslar=bantlar, kipler=kipler)
+                h, h_temkinli = hk[kullanilan.ana_hata_kipi], hk.get("temkinli")
                 parti_farki = None
                 ref = birimler.mm_den_m(sayilar["ref_tane"])
                 if not np.isclose(ref, recete.tane_boyutu):
@@ -334,7 +360,8 @@ def create_app(ayarlar: dict | None = None) -> Flask:
                     100 * (tartim.talastaki_su + tartim.cozeltideki_su)
                     / (tartim.toplam_kuru_kati * (1 + tartim.kayip_payi)), 1)
                 sonuc = {
-                    "hedef": h, "bantlar": hedef_kontrolu(h.frekanslar, h.alfa_medyan),
+                    "hedef": h, "temkinli": h_temkinli, "hata_ayrimi": hata_ayrimi_metni(kullanilan),
+                    "bantlar": hedef_kontrolu(h.frekanslar, h.alfa_medyan),
                     "gecti": h.ort_p5_p50_p95_toplam[1] >= sabitler.HEDEF_ALFA,
                     "resmi": resmi_montaj_mi(recete.hava_boslugu), "montaj": montaj,
                     "maliyet_hedefi": mg.hedef_tl_m2 if mg else None,
@@ -398,14 +425,8 @@ def create_app(ayarlar: dict | None = None) -> Flask:
         veri = {"f": f, "model": model, "model_uyarilari": model_uyarilari, "montajlar": [],
                 "bantlar": [int(b) for b in sabitler.DEGERLENDIRME_BANTLARI],
                 "tarih": datetime.now().strftime("%d.%m.%Y"), "foy_notu": FOY_NOTU}
-        hata_payi, kaynak = model.hata_payi
-        if hata_payi is None:
-            veri["hata_payi"] = "Tahmin hata payı: bilinmiyor (model henüz literatür verisiyle ayarlanmadı)."
-        elif kaynak == "dış sınama":
-            veri["hata_payi"] = f"Tahmin hata payı: ±{tr(hata_payi)} (dış sınama MAE)."
-        else:
-            veri["hata_payi"] = (f"Tahmin hata payı: ±{tr(hata_payi)} (iç sınama MAE; "
-                                 "dış sınama yok; hata payı iç sınamadan).")
+        veri["hata_payi"] = (hata_ayrimi_metni(model) if not model.kuramsal
+                             else "Tahmin hata payı: bilinmiyor (model henüz literatür verisiyle ayarlanmadı).")
         if f["hatalar"]:
             return veri
         recete, mg = f["recete"], maliyet_girdileri()
@@ -453,7 +474,7 @@ def create_app(ayarlar: dict | None = None) -> Flask:
         cikti = Path(app.config["LITERATUR_CIKTI"])
         yol = cikti / "rapor.md"
         if not yol.exists():
-            return render_template("rapor.html", rapor_html=None, senaryo_var=False)
+            return render_template("rapor.html", rapor_html=None, senaryo_var=False, duyarlilik_var=False)
         metin = yol.read_text(encoding="utf-8")
         metin = re.sub(r"!\[(.*?)\]\((sinama_M\d\.png)\)",
                        lambda m: f"![{m.group(1)}]({url_for('literatur_dosya', ad=m.group(2))})", metin)
@@ -466,7 +487,8 @@ def create_app(ayarlar: dict | None = None) -> Flask:
                     if "Tanı: φ ve σ ölçülmüş" in metin else None)
         return render_template("rapor.html", rapor_html=rapor_html, rapor_once=rapor_html[:bolme],
                                rapor_sonra=rapor_html[bolme:], kip_notu=kip_notu,
-                               senaryo_var=(cikti / "senaryolar.csv").exists())
+                               senaryo_var=(cikti / "senaryolar.csv").exists(),
+                               duyarlilik_var=(cikti / "senaryolar_duyarlilik.csv").exists())
 
     return app
 

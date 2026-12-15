@@ -50,7 +50,7 @@
     </tbody>
   </table>
   </div>
-  <p class="kucuk">Frekanslar 1/3 oktav orta frekanslarıdır (Hz). Ortalama α aralığı model parametreleri, üretim toleransları ve model hatasını içerir.</p>
+  <p class="kucuk">Frekanslar 1/3 oktav orta frekanslarıdır (Hz). Ortalama α aralığı model parametreleri, üretim toleransları ve model hatasını içerir. {{ hata_payi }}</p>
 
   <img class="grafik" src="{{ grafik }}" alt="Dört montaj için beklenen ses yutma eğrileri">
 
@@ -76,7 +76,7 @@
     </tbody>
   </table>
 
-  <p class="foy-notu">{{ foy_notu }} {{ hata_payi }}</p>
+  <p class="foy-notu">{{ foy_notu }}</p>
 </article>
 {% elif not f.hatalar %}
 <div class="mesaj bilgi">Bir reçete seçin veya Simülasyon sayfasındaki “Teknik föyü aç” bağlantısını kullanın.</div>

@@ -389,6 +389,7 @@ def kaydet(app):
         izinli = {"numuneler.csv": Path(app.config["LITERATUR_KLASORU"]),
                   "alfa.csv": Path(app.config["LITERATUR_KLASORU"]),
                   "senaryolar.csv": Path(app.config["LITERATUR_CIKTI"]),
+                  "senaryolar_duyarlilik.csv": Path(app.config["LITERATUR_CIKTI"]),
                   "rapor.md": Path(app.config["LITERATUR_CIKTI"])}
         if re.fullmatch(r"sinama_M\d\.png", ad):
             izinli[ad] = Path(app.config["LITERATUR_CIKTI"])

@@ -99,7 +99,8 @@ def calistir(numune_dosyasi=KT.KATALOG_KLASORU / "numuneler.csv", alfa_dosyasi=K
     katalog = KT.katalog_oku(Path(numune_dosyasi), Path(alfa_dosyasi))
     # Katalog okunduktan sonra önceki çalıştırmanın çıktıları silinir: bu çalıştırma
     # senaryo veya grafik üretmezse eski dosyalar yeni sonuç sanılmasın.
-    for eski in (cikti / "rapor.md", cikti / "senaryolar.csv", *cikti.glob("sinama_M*.png")):
+    for eski in (cikti / "rapor.md", cikti / "senaryolar.csv", cikti / "senaryolar_duyarlilik.csv",
+                 *cikti.glob("sinama_M*.png")):
         eski.unlink(missing_ok=True)
     s = [f"# Literatür tabanlı akustik tahmin — analiz raporu",
          f"*Oluşturulma: {datetime.now():%d.%m.%Y %H:%M} · Sonuçlar ölçüm değil, literatür verisiyle "

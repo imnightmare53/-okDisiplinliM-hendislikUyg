@@ -119,6 +119,8 @@ def test_analiz_dugmesi_rapor_uretir(ortam):
     assert "Analiz tamamlandı" in sayfa and "Kalibrasyon ve sınama" in sayfa
     assert istemci.get("/literatur/dosya/sinama_M4.png").status_code == 200
     assert istemci.get("/literatur/dosya/senaryolar.csv").status_code == 200
+    assert istemci.get("/literatur/dosya/senaryolar_duyarlilik.csv").status_code == 200
+    assert ">senaryolar_duyarlilik.csv<" in html(istemci.get("/rapor"))
 
 
 def test_kaydedilen_dosyada_kural_satirlari_kalir(ortam):
@@ -153,6 +155,8 @@ def test_eski_analiz_ciktilari_temizlenir(ortam, tmp_path):
     sayfa = html(istemci.post("/literatur/analiz", follow_redirects=True))
     assert "Analiz tamamlandı" in sayfa and ">senaryolar.csv<" not in sayfa
     assert istemci.get("/literatur/dosya/senaryolar.csv").status_code == 404
+    assert istemci.get("/literatur/dosya/senaryolar_duyarlilik.csv").status_code == 404
+    assert ">senaryolar_duyarlilik.csv<" not in html(istemci.get("/rapor"))
     assert istemci.get("/literatur/dosya/sinama_M4.png").status_code == 404
 
 

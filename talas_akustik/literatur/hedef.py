@@ -143,7 +143,10 @@ class KayitliModel:
             raise ValueError(f"bilinmeyen hata kipi: {kip} (geçerli: {', '.join(HATA_KIPLERI)})")
         if self.hata_kipleri and kip in self.hata_kipleri:
             return self.hata_kipleri[kip]
-        return {"kaynak": self.hata_kaynagi, "uygulama": "isaretli",
+        # Eski model.json'da kaynak serbest metindi ("dış sınama (aktarım)", "iç sınama").
+        eski = {"dış sınama": "dis_sinama", "iç sınama": "ic_sinama"}
+        kaynak = next((v for k, v in eski.items() if self.hata_kaynagi.startswith(k)), self.hata_kaynagi)
+        return {"kaynak": kaynak, "uygulama": "isaretli",
                 "ornekler": [{"seri": str(i), "numune_id": "", "hata": float(h)}
                              for i, h in enumerate(self.hata_ornekleri)]}
 

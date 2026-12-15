@@ -13,11 +13,15 @@ from pathlib import Path
 
 import pytest
 
-from talas_akustik.arayuz.web import ESKI_MODEL_UYARISI, FOY_NOTU, KURAMSAL_UYARI, create_app, insan_dili
+import numpy as np
+
+from talas_akustik import sabitler
+from talas_akustik.arayuz.web import ESKI_MODEL_UYARISI, FOY_NOTU, KURAMSAL_UYARI, N_DENEME, create_app, insan_dili
 from talas_akustik.girdiler import recete_deposu
 from talas_akustik.literatur import analiz as A
 from talas_akustik.literatur import hedef as H
 from talas_akustik.literatur import katalog as KT
+from talas_akustik.literatur import modeller as M
 from tests.sentetik_literatur import sentetik_katalog_yaz
 
 GERCEK_RECETELER = Path(__file__).resolve().parents[1] / "veri" / "receteler.json"
@@ -313,12 +317,22 @@ def test_teknik_foy_dort_montaj_ve_not(ortam):
     assert "Tahmin hata payı: bilinmiyor" in sayfa
 
 
-def test_teknik_foy_dis_sinama_hata_payi(ortam, ayarli_model):
+def tr3(x):
+    return f"{x:.3f}".replace(".", ",")
+
+
+def ic_seri(model):
+    return len({o["seri"] for o in model.hata_kipleri["ic"]["ornekler"]})
+
+
+def test_teknik_foy_ic_ve_dis_hatasini_ayirir(ortam, ayarli_model):
     istemci, _, klasor = ortam
     ayarli_model.json_yaz(klasor / "model.json")
     sayfa = metin(istemci.get("/teknik-foy?recete=S1"))
-    pay = f"{ayarli_model.dis_mae:.2f}".replace(".", ",")
-    assert f"Tahmin hata payı: ±{pay} (dış sınama MAE)." in sayfa
+    assert (f"α aralığı ve olasılık iç sınama hatasına dayanır (MAE {tr3(ayarli_model.ic_mae)}; {ic_seri(ayarli_model)} seri). "
+            f"Dış sınamada hata daha büyüktür (MAE {tr3(ayarli_model.dis_mae)}); bu aralık onu kapsamaz.") in sayfa
+    md = istemci.get("/teknik-foy.md?recete=S1").get_data(as_text=True)
+    assert "bu aralık onu kapsamaz" in md and "Tahmin hata payı" not in md
     assert "Model M4" in sayfa and "Katalogdaki numune sayısı 36" in sayfa and KURAMSAL_UYARI not in sayfa
 
 
@@ -326,8 +340,7 @@ def test_teknik_foy_dis_sinama_yoksa_ic_sinamadan(ortam, ayarli_model):
     istemci, _, klasor = ortam
     dataclasses.replace(ayarli_model, dis_mae=None).json_yaz(klasor / "model.json")
     sayfa = metin(istemci.get("/teknik-foy?recete=S1"))
-    pay = f"{ayarli_model.ic_mae:.2f}".replace(".", ",")
-    assert f"Tahmin hata payı: ±{pay} (iç sınama MAE; dış sınama yok; hata payı iç sınamadan)." in sayfa
+    assert f"iç sınama hatasına dayanır (MAE {tr3(ayarli_model.ic_mae)}; {ic_seri(ayarli_model)} seri). Dış sınama verisi yok." in sayfa
     assert "Dış sınama MAE dış sınama yok" in sayfa
 
 
@@ -364,3 +377,33 @@ def test_teknik_foy_gecersiz_girdi(ortam):
     r = istemci.get("/teknik-foy", query_string={**R1_FORM, "yogunluk": "abc"})
     assert r.status_code == 400 and "bir sayı değil" in html(r)
     assert istemci.get("/teknik-foy.md", query_string={**R1_FORM, "yogunluk": "abc"}).status_code == 400
+
+
+# ================= Model hatası: ana sonuç ve temkinli kip =================
+
+def test_simulasyon_temkinli_olasilik_ve_hata_ayrimi(ortam, ayarli_model):
+    istemci, _, klasor = ortam
+    ayarli_model.json_yaz(klasor / "model.json")
+    sayfa = metin(istemci.get("/", query_string=R1_FORM))
+    bantlar = np.array(sabitler.DEGERLENDIRME_BANTLARI, dtype=float)
+    beklenen = H.hedef_tahminleri(M.PanelGirdisi(400, 0.020, 0.0015, 0.030, "sitrik_asit", 0.20), ayarli_model,
+                                  n=N_DENEME, frekanslar=bantlar, kipler=("ic", "temkinli"))
+    yuzde = lambda x: f"%{100 * x:.0f}"  # noqa: E731
+    assert f"hedefi tutma olasılığı {yuzde(beklenen['ic'].p_akustik)} (temkinli: {yuzde(beklenen['temkinli'].p_akustik)})" in sayfa
+    assert "bu aralık onu kapsamaz" in sayfa
+
+
+def test_elle_ayarlanan_modelde_temkinli_gosterilmez(ortam, ayarli_model):
+    istemci, _, klasor = ortam
+    ayarli_model.json_yaz(klasor / "model.json")
+    sayfa = metin(istemci.get("/", query_string={**R1_FORM, "K": "9000"}))
+    assert "(temkinli:" not in sayfa and "α aralığına model hatası eklenmedi" in sayfa
+
+
+def test_eski_model_json_dis_sinamaya_dayandigini_soyler(ortam, ayarli_model):
+    istemci, _, klasor = ortam
+    eski = dataclasses.replace(ayarli_model, hata_kipleri={}, hata_kaynagi="dış sınama (aktarım)",
+                               hata_ornekleri=[o["hata"] for o in ayarli_model.hata_kipleri["dis"]["ornekler"]])
+    eski.json_yaz(klasor / "model.json")
+    sayfa = metin(istemci.get("/", query_string=R1_FORM))
+    assert "(temkinli:" not in sayfa and "α aralığı ve olasılık dış sınama hatasına dayanır" in sayfa

@@ -88,7 +88,9 @@
         <div class="hedef-baslik">
           {% if sonuc.gecti %}Hedef karşılanıyor{% else %}Hedef karşılanmıyor{% endif %}
         </div>
-        <div class="hedef-deger">ortalama α = {{ a[1]|tr }} ({{ a[0]|tr }}–{{ a[2]|tr }}); hedefi tutma olasılığı {{ h.p_akustik|yuzde }}</div>
+        <div class="hedef-deger">ortalama α = {{ a[1]|tr }} ({{ a[0]|tr }}–{{ a[2]|tr }}); hedefi tutma olasılığı {{ h.p_akustik|yuzde }}{% if sonuc.temkinli %}
+          <span class="temkinli" title="Temkinli: dış sınama hatalarının büyüklüğü, rastgele işaretle (farklı malzemelere aktarım belirsizliği)">(temkinli: {{ sonuc.temkinli.p_akustik|yuzde }})</span>{% endif %}</div>
+        <div class="kucuk hata-ayrimi">{{ sonuc.hata_ayrimi }}</div>
         {% if h.maliyet_p5_p50_p95 %}{% set c = h.maliyet_p5_p50_p95 %}
         <div class="hedef-deger">m² maliyeti {{ c[1]|binlik }} TL ({{ c[0]|binlik }}–{{ c[2]|binlik }});
           ≤ {{ sonuc.maliyet_hedefi|binlik }} TL/m² olasılığı {{ h.p_maliyet|yuzde }}; ses ve maliyet hedefini birlikte sağlama olasılığı {{ h.p_birlikte|yuzde }}</div>
@@ -110,7 +112,7 @@
         · nominal panel: φ = {{ sonuc.phi|tr(3) }}, σ = {{ sonuc.sigma|binlik }} Pa·s/m²</p>
       <p class="kucuk yazdirma">Çizgi: medyan. Gölgeli bant (%5–95): model parametrelerinin belirsizliği ve üretim toleransları
         (yoğunluk ±%10, kalınlık ±%5, tane boyutu ±%33). Ortalama α aralığı ayrıca model hatasını içerir
-        (kaynak: {{ h.model_hatasi_kaynagi }}).</p>
+        (kaynak: {{ h.model_hatasi_kaynagi }}). {{ sonuc.hata_ayrimi }}</p>
 
       {% if sonuc.parti_farki %}{% set p = sonuc.parti_farki %}
       <div class="mesaj bilgi yazdirma">Bu parti: tane boyutu {{ p.tane_mm|sayi }} mm (reçetede {{ p.ref_tane_mm|sayi }} mm) →

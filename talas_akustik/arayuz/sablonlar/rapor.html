@@ -7,6 +7,8 @@
   <div class="dugmeler">
     <a class="dugme" href="{{ url_for('literatur_dosya', ad='rapor.md') }}">Markdown indir</a>
     {% if senaryo_var %}<a class="dugme ikincil" href="{{ url_for('literatur_dosya', ad='senaryolar.csv') }}">senaryolar.csv</a>{% endif %}
+    {% if duyarlilik_var %}<a class="dugme ikincil" href="{{ url_for('literatur_dosya', ad='senaryolar_duyarlilik.csv') }}"
+       title="Aynı senaryolar, üç model hatası kipi (ic, temkinli, dis) yan yana">senaryolar_duyarlilik.csv</a>{% endif %}
     <button class="dugme ikincil" onclick="window.print()">Yazdır / PDF</button>
   </div>
 </div>
