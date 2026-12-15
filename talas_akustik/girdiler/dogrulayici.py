@@ -37,6 +37,17 @@ DENENEN_ARALIK = {
 }
 
 
+# SI → kullanıcı birimi (çarpan, birim) — yalnızca mesajlar için.
+KULLANICI_BIRIMI = {
+    "baglayici_orani": (100, "%"),
+    "hedef_yogunluk": (1, "kg/m³"),
+    "kalinlik": (1000, "mm"),
+    "tane_boyutu": (1000, "mm"),
+    "hava_boslugu": (1000, "mm"),
+    "talas_nemi": (100, "%"),
+}
+
+
 def _sayi_mi(deger) -> bool:
     """bool, int'in alt sınıfı olduğu için ayrıca dışlanır (True → 1 olmasın)."""
     return isinstance(deger, (int, float)) and not isinstance(deger, bool) and math.isfinite(deger)
@@ -110,8 +121,11 @@ def dogrula(recete: Recete) -> list[str]:
     for alan, (alt, ust) in DENENEN_ARALIK.items():
         deger = getattr(recete, alan)
         if not alt <= deger <= ust:
+            # Kullanıcı birimiyle yazılır (ör. %10, 20 mm); iç SI değeri kafa karıştırır.
+            carpan, birim = KULLANICI_BIRIMI[alan]
             uyarilar.append(
-                f"{alan}={deger:g} projede denenen aralığın ({alt:g}–{ust:g}) dışında; "
+                f"{alan}: {deger * carpan:g} {birim} projede denenen aralığın "
+                f"({alt * carpan:g}–{ust * carpan:g} {birim}) dışında; "
                 "tahmin yalnızca ön eleme niteliğindedir"
             )
 

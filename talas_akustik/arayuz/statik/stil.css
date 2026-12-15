@@ -132,3 +132,59 @@ pre.hata-yeri { background: var(--yuzey); border: 1px solid var(--cizgi); border
   .simulasyon { display: block; }
   .kart { border: 0; padding: 0; }
 }
+/* ---------- Literatür verisi ---------- */
+.literatur-form fieldset { border: 1px solid #e7e7e7; border-radius: 8px; padding: .75rem 1rem; margin: 0 0 1rem; }
+.literatur-form legend { font-weight: 600; padding: 0 .4rem; }
+.alan-izgara { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .6rem 1rem; }
+.alan-izgara label, .literatur-form .iki-sutun label { display: flex; flex-direction: column; gap: .2rem; }
+.literatur-form textarea { width: 100%; font-family: ui-monospace, monospace; font-size: .85rem; }
+.literatur-form .satir-form { display: flex; gap: .3rem; }
+.literatur-form .satir-form input { flex: 1; min-width: 0; }
+td.dugmeler { display: flex; gap: .3rem; }
+.literatur-form input, .literatur-form select { padding: .4rem .5rem; font: inherit; font-size: .9rem;
+  border: 1px solid #c2c2c2; border-radius: 6px; background: #fff; }
+/* ---------- Simülasyon: parti ve bilgi ---------- */
+.mesaj.bilgi { background: var(--vurgu-zemin); border-color: var(--vurgu); }
+fieldset.parti { border: 1px solid var(--cizgi); border-radius: 8px; padding: .5rem .8rem; margin: .4rem 0 .8rem; }
+fieldset.parti legend { font-size: .85rem; font-weight: 600; padding: 0 .3rem; }
+/* ---------- Teknik föy ---------- */
+.foy h1 { font-size: 1.35rem; margin: 0 0 .2rem; }
+.foy h2 { font-size: 1.05rem; margin: 1.4rem 0 .5rem; }
+.tablo-kaydir { overflow-x: auto; }
+table.montaj th, table.montaj td { padding: .35rem .45rem; font-variant-numeric: tabular-nums; }
+td.sayi, th.sayi { text-align: right; }
+.foy-notu { margin-top: 1.5rem; padding-top: .8rem; border-top: 1px solid var(--cizgi); font-size: .85rem; color: var(--yazi-2); }
+.foy-sec label { display: flex; gap: .5rem; align-items: center; }
+/* ---------- Literatür: grup/rol açıklaması ve veri yeri ---------- */
+details.grup-rol-aciklama { margin: 1rem 0; padding: .7rem 1rem; border: 1px solid var(--cizgi); border-left: 4px solid var(--vurgu); border-radius: 6px; background: var(--vurgu-zemin); font-size: .92rem; }
+details.grup-rol-aciklama summary { cursor: pointer; font-weight: 600; }
+details.grup-rol-aciklama h3 { font-size: .95rem; margin: .9rem 0 .3rem; }
+details.grup-rol-aciklama ul, details.grup-rol-aciklama ol { margin: .2rem 0; padding-left: 1.3rem; }
+details.grup-rol-aciklama li { margin: .2rem 0; }
+small.secim-ipucu { color: var(--vurgu); }
+.rol-ozeti { margin: .3rem 0 .6rem; }
+aside.veri-yeri { margin: 1.5rem 0 .5rem; padding: .7rem 1rem; border: 1px solid var(--cizgi); border-radius: 6px; background: var(--zemin); }
+aside.veri-yeri code { display: block; margin: .2rem 0; word-break: break-all; }
+aside.veri-yeri p { margin: .4rem 0 0; }
+.gecici-uyari { font-size: 1rem; }
+/* ---------- Model nasıl çalışıyor? (_model_nasil.html) ---------- */
+details.model-nasil summary { color: var(--yazi); }
+.zincir { display: flex; align-items: stretch; gap: .5rem; margin: .8rem 0; }
+.zincir-kutu { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: .15rem; text-align: center;
+  padding: .6rem .7rem; border: 1px solid var(--cizgi); border-radius: 8px; background: var(--zemin); }
+.zincir-ok { flex: 0 0 12rem; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; gap: .1rem; font-size: .85rem; }
+.zincir small { color: var(--yazi-2); font-size: .78rem; line-height: 1.3; }
+.zincir-ok small { white-space: nowrap; }
+details.model-nasil table.dar { min-width: 0; }
+.ok-isaret { position: relative; width: 100%; height: 0; border-top: 1px solid var(--yazi-2); margin: .3rem 0 .4rem; }
+.ok-isaret::after { content: ""; position: absolute; right: -1px; top: -6px;
+  border-left: 8px solid var(--yazi-2); border-top: 5.5px solid transparent; border-bottom: 5.5px solid transparent; }
+@media (max-width: 860px) {
+  .zincir { flex-direction: column; }
+  .zincir-ok { flex: none; padding: .2rem 0; }
+  .zincir-ok small { white-space: normal; }
+  .ok-isaret { width: 0; height: 1.6rem; border-top: 0; border-left: 1px solid var(--yazi-2); margin: .3rem 0 .4rem; }
+  .ok-isaret::after { right: auto; top: auto; left: -6px; bottom: -1px;
+    border-top: 8px solid var(--yazi-2); border-left: 5.5px solid transparent; border-right: 5.5px solid transparent; border-bottom: 0; }
+}

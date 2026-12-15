@@ -8,8 +8,6 @@ recete_olustur() ile SI'ya çevrilir ve doğrulanır.
 
 Kurallar:
   - Reçete adı dosya adlarında kullanıldığı için yalnızca harf, rakam, - ve _ içerebilir.
-  - Kör tahmini kaydedilmiş reçete değiştirilemez ve silinemez (defter 8.1):
-    üretilen levha kaydedilen tahminle aynı reçeteye ait olmalı.
   - Yazma atomiktir: önce geçici dosyaya yazılır, sonra yer değiştirilir.
     Yazma sırasında hata olursa eski dosya bozulmaz.
 """
@@ -23,7 +21,6 @@ from pathlib import Path
 from talas_akustik.girdiler.recete import Recete, recete_olustur
 
 RECETE_DOSYASI = Path(__file__).resolve().parents[2] / "veri" / "receteler.json"
-TAHMIN_KLASORU = Path(__file__).resolve().parents[2] / "veri" / "tahminler"
 
 AD_KALIBI = re.compile(r"^[A-Za-z0-9_-]{1,20}$")
 
@@ -81,14 +78,7 @@ def _hamdan_recete(ad: str, ham: dict) -> tuple[Recete, list[str]]:
     return recete_olustur(ad=ad, **{a: ham[a] for a in ALANLAR})
 
 
-def kor_tahmini_var_mi(ad: str, tahmin_klasoru: Path = TAHMIN_KLASORU) -> bool:
-    """Bu reçete için kaydedilmiş kör tahmin dosyası var mı?"""
-    klasor = Path(tahmin_klasoru)
-    return klasor.exists() and any(klasor.glob(f"{ad}_kor_*.json"))
-
-
-def recete_kaydet(ad: str, ham: dict, dosya: Path = RECETE_DOSYASI,
-                  tahmin_klasoru: Path = TAHMIN_KLASORU, yeni_mi: bool = False) -> list[str]:
+def recete_kaydet(ad: str, ham: dict, dosya: Path = RECETE_DOSYASI, yeni_mi: bool = False) -> list[str]:
     """Reçeteyi doğrular ve dosyaya yazar. Uyarı listesini döndürür.
 
     Geçersiz değer varsa GecersizGirdiHatasi (recete_olustur'dan) fırlatılır
@@ -99,11 +89,6 @@ def recete_kaydet(ad: str, ham: dict, dosya: Path = RECETE_DOSYASI,
     veri = _oku(dosya)
     if yeni_mi and ad in veri:
         raise ReceteDepoHatasi(f"{ad!r} adında bir reçete zaten var")
-    if not yeni_mi and kor_tahmini_var_mi(ad, tahmin_klasoru):
-        raise ReceteDepoHatasi(
-            f"{ad} için kör tahmin kaydedilmiş; reçete artık değiştirilemez. "
-            "Değişiklik gerekiyorsa yeni bir adla yeni reçete oluşturun."
-        )
 
     temiz = {a: ham[a] for a in ALANLAR}
     _, uyarilar = _hamdan_recete(ad, temiz)       # doğrulama; hata varsa burada durur
@@ -114,11 +99,9 @@ def recete_kaydet(ad: str, ham: dict, dosya: Path = RECETE_DOSYASI,
     return uyarilar
 
 
-def recete_sil(ad: str, dosya: Path = RECETE_DOSYASI, tahmin_klasoru: Path = TAHMIN_KLASORU) -> None:
+def recete_sil(ad: str, dosya: Path = RECETE_DOSYASI) -> None:
     veri = _oku(dosya)
     if ad not in veri:
         raise ReceteDepoHatasi(f"{ad!r} adında reçete yok")
-    if kor_tahmini_var_mi(ad, tahmin_klasoru):
-        raise ReceteDepoHatasi(f"{ad} için kör tahmin kaydedilmiş; reçete silinemez.")
     del veri[ad]
     _yaz(veri, dosya)

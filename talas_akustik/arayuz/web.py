@@ -1,15 +1,19 @@
-"""Web arayüzü — üç sekme (Şekil 1, sistem mimarisi).
+"""Web arayüzü (Şekil 1, sistem mimarisi).
 
 Çalıştırma (proje kökünde):
     python -m talas_akustik.arayuz.web
 Ardından tarayıcıda: http://127.0.0.1:5000
 
-Sekmeler:
-  Simülasyon : girdiler → ses yutma grafiği (hedef karşılandı mı?) + tartım listesi.
-               Şekil 1'in sol yarısı. Kalibrasyon yapıldıysa ayarlı K kendiliğinden kullanılır.
-  Doğrulama  : ① kör tahmin → ② ölçüm yükleme → ③ kalibrasyon ve doğrulama.
-               Şekil 1'in sağ yarısı: modeli ölçümle gerçeğe ayarlama süreci.
-  Rapor      : bütün sonuçların özeti.
+Sekmeler (aracın üç işlevi):
+  Simülasyon      : tasarım ve karar desteği + üretim desteği. Reçete → literatürle
+                    ayarlanmış modelle α eğrisi, hata payı, hedef ve maliyet olasılığı;
+                    hammadde partisine göre tartım listesi.
+  Literatür verisi: katalog girişi ve analiz (arayuz/literatur_web.py) → veri/model.json.
+  Teknik föy      : seçilen panelin farklı montajlarda beklenen α değerleri (yazdırılabilir).
+  Rapor           : son literatür analizinin raporu.
+
+Model: veri/model.json (analizde seçilen model). Dosya yoksa kuramsal M3
+(K = 180, ρ_p = 500 kg/m³) kullanılır ve sayfada uyarı gösterilir.
 
 İlke: Bu dosya HİÇBİR HESAP YAPMAZ. Formdan değeri alır, test edilmiş
 modülleri çağırır, sonucu şablona verir.
@@ -17,19 +21,19 @@ modülleri çağırır, sonucu şablona verir.
 Temel kavramlar:
   route  : @app.get("/") → bu adres istenince altındaki fonksiyon çalışır.
   GET    : sayfayı görüntüle (adresteki ?yogunluk=400 gibi parametreler).
-  POST   : veri değiştir (reçete kaydet, kör tahmin kaydet, dosya yükle).
+  POST   : veri değiştir (reçete kaydet, numune kaydet, analiz çalıştır).
   şablon : render_template("x.html", ...) → sablonlar/x.html doldurulur (Jinja2).
   flash  : bir sonraki sayfada bir kez gösterilecek mesaj.
   PRG    : POST'tan sonra redirect → tarayıcıda "yenile" formu tekrar göndermez.
 """
 
 import base64
+import dataclasses
 import io
-import os
+import re
 import secrets
-import shutil
-import tempfile
-from datetime import datetime, timezone
+import sys
+from datetime import datetime
 from pathlib import Path
 
 import matplotlib
@@ -38,26 +42,35 @@ matplotlib.use("Agg")   # sunucuda pencere açılmaz; grafikler bellekte PNG ola
 
 import markdown as md  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
-from flask import Flask, Response, abort, flash, redirect, render_template, request, url_for  # noqa: E402
+import numpy as np  # noqa: E402
+from flask import Flask, Response, flash, redirect, render_template, request, url_for  # noqa: E402
 
 from talas_akustik import sabitler  # noqa: E402
-from talas_akustik.akustik.tahmin import tahmin_et  # noqa: E402
-from talas_akustik.ciktilar import rapor as rapor_modulu  # noqa: E402
-from talas_akustik.ciktilar.grafik import (  # noqa: E402
-    dogrulama_grafigi, kalibrasyon_grafigi, olcum_serisi, ses_yutma_grafigi, tahmin_serisi,
-)
-from talas_akustik.ciktilar.hedef_kontrolu import tahmin_hedef_kontrolu  # noqa: E402
+from talas_akustik.akustik.miki import miki_gecerli_mi  # noqa: E402
+from talas_akustik.arayuz import literatur_web  # noqa: E402
+from talas_akustik.ciktilar.grafik import Seri, ses_yutma_grafigi  # noqa: E402
+from talas_akustik.ciktilar.hedef_kontrolu import hedef_kontrolu, resmi_montaj_mi  # noqa: E402
 from talas_akustik.ciktilar.tartim_listesi import tartim_listesi_sozluk  # noqa: E402
 from talas_akustik.girdiler import birimler, recete_deposu  # noqa: E402
 from talas_akustik.girdiler.dogrulayici import GecersizGirdiHatasi  # noqa: E402
 from talas_akustik.girdiler.recete import baglayicilari_yukle, recete_olustur  # noqa: E402
-from talas_akustik.kayit import olcum_kaydi, tahmin_kaydi  # noqa: E402
-from talas_akustik.kayit.olcum_kaydi import OlcumVeriHatasi  # noqa: E402
+from talas_akustik.literatur import hedef as H  # noqa: E402
+from talas_akustik.literatur import maliyet as ML  # noqa: E402
+from talas_akustik.literatur import modeller as M  # noqa: E402
 from talas_akustik.tartim import recete_tartimi  # noqa: E402
 
 KLASOR = Path(__file__).resolve().parent
 
-MENU = [("simulasyon", "Simülasyon"), ("dogrulama", "Doğrulama"), ("rapor", "Rapor")]
+MENU = [("simulasyon", "Simülasyon"), ("literatur", "Literatür verisi"), ("teknik_foy", "Teknik föy"), ("rapor", "Rapor")]
+
+KURAMSAL_UYARI = ("Model henüz literatür verisiyle ayarlanmadı; sonuçlar yalnızca kuramsaldır. "
+                  "Literatür verisi sekmesinden analizi çalıştırın.")
+ESKI_MODEL_UYARISI = "Katalog son analizden sonra değişti; analizi yeniden çalıştırın."
+
+N_DENEME = 300          # Monte Carlo deneme sayısı (sayfa başına)
+FOY_MONTAJLARI_MM = (0, 30, 50, 100)     # teknik föydeki arka hava boşlukları
+FOY_NOTU = ("Bu değerler ölçüm değil, literatür verisiyle kalibre edilmiş modellerden elde edilen "
+            "mühendislik tahminleridir. Dik gelişli ses yutma katsayısıdır; NRC değildir.")
 
 # Simülasyon formu: (form adı, etiket, birim, varsayılan, ipucu). Sık değişenler önce.
 # İpuçları kısa tutulur: girdinin ses yutmaya (α) etkisi, değer girilirken görünsün.
@@ -69,13 +82,17 @@ ANA_ALANLAR = [
     ("en", "Levha eni", "mm", "300", "α'yı değiştirmez, yalnızca tartımı"),
     ("boy", "Levha boyu", "mm", "300", "α'yı değiştirmez, yalnızca tartımı"),
 ]
+# Hammadde partisinden partiye değişen ölçümler: her partide yeniden girilir.
+PARTI_ALANLAR = [
+    ("nem", "Talaş nemi", "%", "4", "etüvde ölçülen, kuru esasa göre · tartımı değiştirir"),
+    ("tane", "Tane boyutu", "mm", "1.5", "elek analizi · ↓ küçüldükçe hava zor geçer, α değişir"),
+]
 GELISMIS_ALANLAR = [
-    ("tane", "Tane boyutu", "mm", "1.5", "↓ küçüldükçe hava zor geçer, σ artar"),
-    ("nem", "Talaş nemi", "%", "4", "kuru esasa göre"),
     ("cozelti", "Çözelti kuru madde", "%", "50", "100 = toz bağlayıcı"),
     ("kayip", "Pres/kenar kaybı", "%", "0", "ölçülmüşse"),
-    ("K", "K katsayısı", "", "", "boş = otomatik"),
+    ("K", "K katsayısı", "", "", "boş = analizde ayarlanan"),
 ]
+TUM_ALANLAR = ANA_ALANLAR + PARTI_ALANLAR + GELISMIS_ALANLAR
 # Form alanı ↔ reçete dosyasındaki alan
 FORM_RECETE = {
     "b": "baglayici_yuzde", "yogunluk": "hedef_yogunluk_kgm3", "kalinlik": "kalinlik_mm",
@@ -117,7 +134,6 @@ def sekil_svg(fig) -> str:
 
     SVG vektöreldir: her ekranda ve her yakınlaştırmada keskin kalır. Yazılar
     çizgiye çevrildiği için (svg.fonttype = "path") her bilgisayarda aynı görünür.
-    Rapor için indirilen grafikler ayrıca yüksek çözünürlüklü PNG'dir (/grafik/...).
     """
     tampon = io.BytesIO()
     with matplotlib.rc_context({"svg.fonttype": "path"}):
@@ -134,6 +150,46 @@ def binlik(x: float) -> str:
     return f"{x:,.0f}".replace(",", ".")
 
 
+def sayi(x: float) -> str:
+    """1.25 → '1,25' (gereksiz sıfır yazılmaz)."""
+    return f"{x:g}".replace(".", ",")
+
+
+def yuzde(p: float) -> str:
+    return f"%{100 * p:.0f}"
+
+
+def montaj_adi(bosluk_mm: float) -> str:
+    return "duvara dayalı" if bosluk_mm == 0 else f"{bosluk_mm:g} mm boşluk"
+
+
+def model_secenekleri(model: H.KayitliModel) -> dict:
+    """Elle seçilebilecek fiziksel modeller. M4 yalnızca analizden ilişkiler geldiyse."""
+    return {k: f"{k} · {m.ad}" for k, m in M.MODELLER.items()
+            if k != "M0" and (k != "M4" or model.iliskiler is not None)}
+
+
+def elle_ayarla(model: H.KayitliModel, kod: str, K: float | None) -> H.KayitliModel:
+    """Gelişmiş ayarlar: model veya K elle değiştirildiyse. LOSO ve model hatası
+    yalnızca analizde ayarlanan modele ait olduğu için bırakılır."""
+    if kod == model.kod and K is None:
+        return model
+    params = {"K": K if K is not None else (model.params["K"] if kod == model.kod else sabitler.K_BASLANGIC),
+              "rho_p": model.params.get("rho_p", H.KURAMSAL_PARAMETRELER["rho_p"])}
+    return dataclasses.replace(model, kod=kod, params=params, loso=[], hata_ornekleri=[0.0],
+                               hata_kaynagi="yok (model veya K elle değiştirildi)", kuramsal=False)
+
+
+def gecerlilik(girdi: M.PanelGirdisi, model: H.KayitliModel, frekanslar) -> tuple[float, float, np.ndarray | None]:
+    """Nominal panel için (φ, σ) ve Miki modellerinde 0,01 ≤ f/σ ≤ 1 geçerliliği."""
+    tanim = M.MODELLER[model.kod]
+    phi, sigma = M.ara_degerler(girdi, tanim, model.params)
+    gecerli = None
+    if tanim.akustik == "miki" and np.isfinite(sigma) and sigma > 0:
+        gecerli = miki_gecerli_mi(frekanslar, sigma)
+    return phi, sigma, gecerli
+
+
 # ---------- uygulama ----------
 
 def create_app(ayarlar: dict | None = None) -> Flask:
@@ -141,25 +197,17 @@ def create_app(ayarlar: dict | None = None) -> Flask:
     app.config.update(
         SECRET_KEY=secrets.token_hex(16),
         RECETE_DOSYASI=recete_deposu.RECETE_DOSYASI,
-        TAHMIN_KLASORU=recete_deposu.TAHMIN_KLASORU,
-        OLCUM_KLASORU=olcum_kaydi.OLCUM_KLASORU,
         MAX_CONTENT_LENGTH=2 * 1024 * 1024,
     )
     if ayarlar:
         app.config.update(ayarlar)
 
-    app.jinja_env.filters.update(tr=tr, binlik=binlik, insan_dili=insan_dili)
+    app.jinja_env.filters.update(tr=tr, binlik=binlik, insan_dili=insan_dili, yuzde=yuzde, sayi=sayi)
+    literatur_web.kaydet(app)       # LITERATUR_*, MALIYET_DOSYASI, MODEL_DOSYASI varsayılanları
 
     @app.context_processor
     def ortak():
         return {"menu": MENU, "aktif": request.endpoint}
-
-    def depo():
-        return {"dosya": app.config["RECETE_DOSYASI"], "tahmin_klasoru": app.config["TAHMIN_KLASORU"]}
-
-    def durum():
-        return rapor_modulu.proje_durumu(app.config["RECETE_DOSYASI"], app.config["OLCUM_KLASORU"],
-                                         app.config["TAHMIN_KLASORU"])
 
     @app.errorhandler(500)
     def sunucu_hatasi(hata):
@@ -171,79 +219,137 @@ def create_app(ayarlar: dict | None = None) -> Flask:
                     for c in traceback.extract_tb(asil.__traceback__) if proje in c.filename]
         return render_template("hata.html", tur=type(asil).__name__, mesaj=str(asil), satirlar=satirlar[-4:]), 500
 
-    # ================= 1. SİMÜLASYON =================
-    @app.get("/")
-    def simulasyon():
-        receteler = recete_deposu.ham_receteler(app.config["RECETE_DOSYASI"])
-        baglayicilar = baglayicilari_yukle()
+    def model_ve_uyarilar() -> tuple[H.KayitliModel, list[str]]:
+        """model.json (yoksa kuramsal model) ve modelle ilgili sayfa uyarıları."""
+        dosya = Path(app.config["MODEL_DOSYASI"])
+        model = H.model_yukle(dosya)
+        if model.kuramsal:
+            return model, [KURAMSAL_UYARI]
+        klasor = Path(app.config["LITERATUR_KLASORU"])
+        zaman = dosya.stat().st_mtime
+        if any(p.exists() and p.stat().st_mtime > zaman for p in (klasor / "numuneler.csv", klasor / "alfa.csv")):
+            return model, [ESKI_MODEL_UYARISI]
+        return model, []
 
-        # Değerler: önce varsayılanlar, varsa kayıtlı reçete, en son adresteki parametreler
-        degerler = {ad: v for ad, _, _, v, _ in ANA_ALANLAR + GELISMIS_ALANLAR}
-        degerler["baglayici"] = "sitrik_asit"
-        yuklenen = request.args.get("recete")
+    def maliyet_girdileri():
+        dosya = Path(app.config["MALIYET_DOSYASI"])
+        return ML.maliyet_girdilerini_oku(dosya) if dosya.exists() else None
+
+    def form_oku(args) -> dict:
+        """Simülasyon ve teknik föyün ortak girişi: varsayılanlar ← kayıtlı reçete ← adres.
+
+        Döndürür: degerler (form için metin), sayilar, recete (SI, doğrulanmış),
+        hatalar, uyarilar, yuklenen (reçete adı).
+        """
+        receteler = recete_deposu.ham_receteler(app.config["RECETE_DOSYASI"])
+        degerler = {ad: v for ad, _, _, v, _ in TUM_ALANLAR}
+        degerler.update(baglayici="sitrik_asit", model="", ref_tane=degerler["tane"])
+        yuklenen = args.get("recete")
         if yuklenen in receteler:
             ham = receteler[yuklenen]
             degerler["baglayici"] = ham["baglayici_turu"]
             for form_adi, dosya_adi in FORM_RECETE.items():
                 degerler[form_adi] = str(ham[dosya_adi])
+            degerler["ref_tane"] = degerler["tane"]       # partiyle karşılaştırma için reçete değeri
         for anahtar in degerler:
-            if anahtar in request.args:
-                degerler[anahtar] = request.args[anahtar]
+            if anahtar in args:
+                degerler[anahtar] = args[anahtar]
 
-        hesapla = "hesapla" in request.args or yuklenen in receteler or not request.args
-        sonuc, hatalar, uyarilar = None, [], []
-
-        # K: kullanıcı girdiyse o; yoksa kalibrasyon varsa ayarlı K; yoksa teorik başlangıç K
-        d = durum()
+        hatalar, uyarilar, recete = [], [], None
+        sayilar = {ad: sayi_oku(degerler[ad], etiket, hatalar) for ad, etiket, _, _, _ in TUM_ALANLAR if ad != "K"}
+        ref = degerler["ref_tane"].strip() if isinstance(degerler["ref_tane"], str) else ""
+        sayilar["ref_tane"] = sayi_oku(ref, "Reçetedeki tane boyutu", hatalar) if ref else sayilar["tane"]
+        sayilar["K"] = None
         if degerler["K"].strip():
-            K = sayi_oku(degerler["K"], "K katsayısı", hatalar)
-            if K is not None and K <= 0:
+            sayilar["K"] = sayi_oku(degerler["K"], "K katsayısı", hatalar)
+            if sayilar["K"] is not None and sayilar["K"] <= 0:
                 hatalar.append("K katsayısı pozitif olmalı")
-            K_kaynagi = "elle girildi"
-        elif d.kalibrasyon is not None:
-            K, K_kaynagi = d.kalibrasyon.K, "ölçümlerle ayarlandı"
-        else:
-            K, K_kaynagi = sabitler.K_BASLANGIC, "teorik"
+        for ad, etiket in (("en", "Levha eni"), ("boy", "Levha boyu")):
+            if sayilar[ad] is not None and sayilar[ad] <= 0:
+                hatalar.append(f"{etiket} pozitif olmalı")
+        if sayilar["kayip"] is not None and not 0 <= sayilar["kayip"] < 100:
+            hatalar.append("Pres/kenar kaybı %0 ile %100 arasında olmalı")
+        if not hatalar:
+            try:
+                recete, uyarilar = recete_olustur(
+                    yuklenen if yuklenen in receteler else "Simulasyon", degerler["baglayici"], sayilar["b"],
+                    sayilar["yogunluk"], sayilar["kalinlik"], sayilar["tane"], sayilar["nem"], sayilar["cozelti"],
+                    hava_boslugu_mm=sayilar["bosluk"])
+                uyarilar = [insan_dili(u) for u in uyarilar]
+            except GecersizGirdiHatasi as e:
+                hatalar.extend(insan_dili(h) for h in e.hatalar)
+        return {"degerler": degerler, "sayilar": sayilar, "recete": recete, "hatalar": hatalar,
+                "uyarilar": uyarilar, "yuklenen": yuklenen if yuklenen in receteler else None,
+                "receteler": receteler}
 
-        if hesapla:
-            sayilar = {ad: sayi_oku(degerler[ad], etiket, hatalar)
-                       for ad, etiket, _, _, _ in ANA_ALANLAR + GELISMIS_ALANLAR if ad != "K"}
-            for ad, etiket in (("en", "Levha eni"), ("boy", "Levha boyu")):
-                if sayilar[ad] is not None and sayilar[ad] <= 0:
-                    hatalar.append(f"{etiket} pozitif olmalı")
-            if sayilar["kayip"] is not None and not 0 <= sayilar["kayip"] < 100:
-                hatalar.append("Pres/kenar kaybı %0 ile %100 arasında olmalı")
+    def panel(recete, hava_boslugu: float | None = None, tane: float | None = None) -> M.PanelGirdisi:
+        return M.PanelGirdisi(recete.hedef_yogunluk, recete.kalinlik,
+                              recete.tane_boyutu if tane is None else tane,
+                              recete.hava_boslugu if hava_boslugu is None else hava_boslugu,
+                              recete.baglayici_turu, recete.baglayici_orani)
 
-            if not hatalar:
-                try:
-                    recete, uyarilar = recete_olustur(
-                        "Simulasyon", degerler["baglayici"], sayilar["b"], sayilar["yogunluk"],
-                        sayilar["kalinlik"], sayilar["tane"], sayilar["nem"], sayilar["cozelti"],
-                        hava_boslugu_mm=sayilar["bosluk"])
-                except GecersizGirdiHatasi as e:
-                    hatalar.extend(insan_dili(h) for h in e.hatalar)
-                else:
-                    t = tahmin_et(recete, K=K)
-                    hk = tahmin_hedef_kontrolu(t)
-                    tartim = recete_tartimi(recete, en=birimler.mm_den_m(sayilar["en"]),
-                                            boy=birimler.mm_den_m(sayilar["boy"]),
-                                            kayip_payi=birimler.yuzde_den_oran(sayilar["kayip"]))
-                    liste = tartim_listesi_sozluk(recete, tartim)
-                    liste["karisim_nemi_yuzde"] = round(
-                        100 * (tartim.talastaki_su + tartim.cozeltideki_su)
-                        / (tartim.toplam_kuru_kati * (1 + tartim.kayip_payi)), 1)
-                    montaj = ("duvara dayalı" if sayilar["bosluk"] == 0 else f"{sayilar['bosluk']:g} mm boşluk")
-                    grafik = sekil_svg(ses_yutma_grafigi(
-                        [tahmin_serisi(t, ad=f"Tahmin · {montaj}")], "Ses yutma tahmini"))
-                    sonuc = {"tahmin": t, "hedef": hk, "liste": liste, "grafik": grafik, "montaj": montaj,
-                             "olcu": f"{sayilar['en']:g} × {sayilar['boy']:g} × {sayilar['kalinlik']:g} mm"}
+    # ================= 1. SİMÜLASYON =================
+    @app.get("/")
+    def simulasyon():
+        f = form_oku(request.args)
+        degerler, sayilar, hatalar = f["degerler"], f["sayilar"], f["hatalar"]
+        model, model_uyarilari = model_ve_uyarilar()
+        secenekler = model_secenekleri(model)
+        if degerler["model"] and degerler["model"] not in secenekler:
+            hatalar.append(f"Model: {degerler['model']!r} bilinmiyor")
+        hesapla = "hesapla" in request.args or f["yuklenen"] or not request.args
+        sonuc, uyarilar = None, list(f["uyarilar"])
+
+        if hesapla and not hatalar:
+            kullanilan = elle_ayarla(model, degerler["model"] or model.kod, sayilar["K"])
+            recete = f["recete"]
+            mg = maliyet_girdileri()
+            bantlar = np.array(sabitler.DEGERLENDIRME_BANTLARI, dtype=float)
+            girdi = panel(recete)
+            try:
+                h = H.hedef_tahmini(girdi, kullanilan, n=N_DENEME, maliyet_girdileri=mg, frekanslar=bantlar)
+                parti_farki = None
+                ref = birimler.mm_den_m(sayilar["ref_tane"])
+                if not np.isclose(ref, recete.tane_boyutu):
+                    h_ref = H.hedef_tahmini(panel(recete, tane=ref), kullanilan, n=N_DENEME, frekanslar=bantlar)
+                    parti_farki = {"tane_mm": sayilar["tane"], "ref_tane_mm": sayilar["ref_tane"],
+                                   "ref_ort": h_ref.ort_p5_p50_p95_toplam[1],
+                                   "fark": h.ort_p5_p50_p95_toplam[1] - h_ref.ort_p5_p50_p95_toplam[1]}
+            except (ValueError, KeyError) as e:
+                hatalar.append(f"Hesaplanamadı: {e}")
+            else:
+                phi, sigma, gecerli = gecerlilik(girdi, kullanilan, bantlar)
+                if gecerli is not None and not np.all(gecerli):
+                    uyarilar.append(f"Miki geçerlilik aralığı (0,01 ≤ f/σ ≤ 1, σ = {sigma:.0f}) dışındaki bantlar: "
+                                    f"{bantlar[~gecerli].astype(int).tolist()} Hz")
+                montaj = montaj_adi(sayilar["bosluk"])
+                seri = Seri(f"Tahmin · {montaj}", h.frekanslar, h.alfa_medyan, gecerli=gecerli,
+                            bant_alt=h.alfa_p5, bant_ust=h.alfa_p95)
+                tartim = recete_tartimi(recete, en=birimler.mm_den_m(sayilar["en"]),
+                                        boy=birimler.mm_den_m(sayilar["boy"]),
+                                        kayip_payi=birimler.yuzde_den_oran(sayilar["kayip"]))
+                liste = tartim_listesi_sozluk(recete, tartim)
+                liste["karisim_nemi_yuzde"] = round(
+                    100 * (tartim.talastaki_su + tartim.cozeltideki_su)
+                    / (tartim.toplam_kuru_kati * (1 + tartim.kayip_payi)), 1)
+                sonuc = {
+                    "hedef": h, "bantlar": hedef_kontrolu(h.frekanslar, h.alfa_medyan),
+                    "gecti": h.ort_p5_p50_p95_toplam[1] >= sabitler.HEDEF_ALFA,
+                    "resmi": resmi_montaj_mi(recete.hava_boslugu), "montaj": montaj,
+                    "maliyet_hedefi": mg.hedef_tl_m2 if mg else None,
+                    "grafik": sekil_svg(ses_yutma_grafigi([seri], "Ses yutma tahmini")),
+                    "model": kullanilan, "phi": phi, "sigma": sigma, "parti_farki": parti_farki,
+                    "liste": liste, "nem": sayilar["nem"], "tane": sayilar["tane"], "olcu": f"{sayilar['en']:g} × {sayilar['boy']:g} × {sayilar['kalinlik']:g} mm",
+                }
 
         return render_template(
-            "simulasyon.html", degerler=degerler, ana_alanlar=ANA_ALANLAR, gelismis_alanlar=GELISMIS_ALANLAR,
-            baglayicilar=baglayicilar, receteler=receteler, yuklenen=yuklenen,
-            kilitliler={a for a in receteler if recete_deposu.kor_tahmini_var_mi(a, app.config["TAHMIN_KLASORU"])},
-            sonuc=sonuc, hatalar=hatalar, uyarilar=uyarilar, K=K, K_kaynagi=K_kaynagi,
-            gelismis_acik=bool(degerler["K"].strip()) or any(
+            "simulasyon.html", degerler=degerler, ana_alanlar=ANA_ALANLAR, parti_alanlari=PARTI_ALANLAR,
+            gelismis_alanlar=GELISMIS_ALANLAR, baglayicilar=baglayicilari_yukle(), receteler=f["receteler"],
+            yuklenen=f["yuklenen"], modeller=secenekler, model=model, model_uyarilari=model_uyarilari,
+            sonuc=sonuc, hatalar=hatalar, uyarilar=uyarilar,
+            foy_adresi=url_for("teknik_foy", **{k: v for k, v in degerler.items() if k not in ("model", "K")},
+                               **({"recete": f["yuklenen"]} if f["yuklenen"] else {})),
+            gelismis_acik=bool(degerler["K"].strip()) or bool(degerler["model"]) or any(
                 degerler[a] != v for a, _, _, v, _ in GELISMIS_ALANLAR if a != "K"),
             tarih=datetime.now().strftime("%d.%m.%Y"),
         ), (400 if hatalar else 200)
@@ -264,7 +370,7 @@ def create_app(ayarlar: dict | None = None) -> Flask:
             return geri
         var_mi = ad in recete_deposu.ham_receteler(app.config["RECETE_DOSYASI"])
         try:
-            recete_deposu.recete_kaydet(ad, ham, yeni_mi=not var_mi, **depo())
+            recete_deposu.recete_kaydet(ad, ham, app.config["RECETE_DOSYASI"], yeni_mi=not var_mi)
         except GecersizGirdiHatasi as e:
             flash("Reçete kaydedilmedi: " + "; ".join(insan_dili(h) for h in e.hatalar), "hata")
             return geri
@@ -277,177 +383,106 @@ def create_app(ayarlar: dict | None = None) -> Flask:
     @app.post("/recete/<ad>/sil")
     def recete_sil(ad):
         try:
-            recete_deposu.recete_sil(ad, **depo())
+            recete_deposu.recete_sil(ad, app.config["RECETE_DOSYASI"])
             flash(f"{ad} silindi.", "basari")
         except recete_deposu.ReceteDepoHatasi as e:
             flash(str(e), "hata")
         return redirect(url_for("simulasyon"))
 
-    # ================= 2. DOĞRULAMA =================
-    OLCUM_DOSYALARI = {
-        "numuneler": ("numuneler.csv", olcum_kaydi.NUMUNE_SUTUNLARI, olcum_kaydi.numuneleri_oku),
-        "alfa": ("alfa_olcumleri.csv", olcum_kaydi.ALFA_SUTUNLARI, olcum_kaydi.alfa_olcumlerini_oku),
-    }
-    MONTAJ_ADI = {"K1": "Koşul 1 · duvara dayalı", "K2": "Koşul 2 · 30 mm boşluk"}
-
-    @app.get("/dogrulama")
-    def dogrulama():
-        d = durum()
-
-        # --- ① Kör tahmin ---
-        kayitlar = d.kor_kayitlari
-        kor_satirlari = []
-        for ad in recete_deposu.ham_receteler(app.config["RECETE_DOSYASI"]):
-            n = sum(1 for k in kayitlar if k["kayit"] and k["kayit"]["recete"]["ad"] == ad)
-            kor_satirlari.append({"ad": ad, "kayit_sayisi": n, "gecerli": ad in d.receteler,
-                                  "rol": ("kalibrasyon" if ad in sabitler.KALIBRASYON_RECETELERI
-                                          else "doğrulama" if ad == sabitler.DOGRULAMA_RECETESI else "")})
-        gecerli = [k for k in kayitlar if k["kayit"]]
-        eposta = None
-        if gecerli:
-            satirlar = [
-                f"{k['kayit']['recete']['ad']} · {MONTAJ_ADI['K1' if k['kayit']['kullanilan']['hava_boslugu_m'] == 0 else 'K2']}"
-                f" · K = {k['kayit']['kullanilan']['K']:.0f} · {k['kayit']['kayit_zamani_utc']} UTC\n"
-                f"    SHA-256: {k['kayit']['parmak_izi_sha256']}" for k in gecerli]
-            eposta = ("Konu: MHN 4001 Grup 2 — kör tahmin ön kaydı\n\nHocam merhaba,\n\n"
-                      "Akustik simülasyon aracının kör tahminleri levha üretiminden ve ölçümden önce kaydedilmiştir. "
-                      "Kayıtların sonradan değiştirilmediğini gösterebilmek için parmak izlerini (SHA-256) aşağıda iletiyoruz:\n\n"
-                      + "\n".join(satirlar) + "\n\nSaygılarımızla,\nMHN 4001 Grup 2 — Bilgisayar Mühendisliği ekibi")
-
-        # --- ② Ölçümler ---
-        klasor = Path(app.config["OLCUM_KLASORU"])
-        dosyalar = []
-        for anahtar, (ad, _, _) in OLCUM_DOSYALARI.items():
-            yol = klasor / ad
-            satir = 0
-            if yol.exists():
-                satir = max(sum(1 for x in yol.read_text(encoding="utf-8-sig").splitlines()
-                                if x.strip() and not x.lstrip().startswith("#")) - 1, 0)
-            dosyalar.append({"anahtar": anahtar, "ad": ad, "var": yol.exists(), "satir": satir})
-        olculen_adlar = sorted({a for a, _ in d.olcumler})
-        secili = request.args.get("olcum") or (olculen_adlar[0] if olculen_adlar else None)
-        olcum_grafik = None
-        if secili in olculen_adlar:
-            seriler = [olcum_serisi(oz.frekanslar, oz.ortalama, oz.std,
-                                    ad=f"Koşul {k} · {'duvara dayalı' if k == 1 else '30 mm boşluk'}")
-                       for (a, k), oz in sorted(d.olcumler.items()) if a == secili]
-            olcum_grafik = sekil_svg(ses_yutma_grafigi(seriler, f"{secili} ölçümleri (ortalama ± std)"))
-
-        # --- ③ Kalibrasyon ve doğrulama ---
-        kal_grafik = sekil_svg(kalibrasyon_grafigi(d.kalibrasyon)) if d.kalibrasyon else None
-        dog_grafik = sekil_svg(dogrulama_grafigi(d.dogrulama)) if d.dogrulama else None
-        k2_grafik = None
-        if d.dogrulama and d.dogrulama.kosul2:
-            k2 = d.dogrulama.kosul2
-            k2_grafik = sekil_svg(ses_yutma_grafigi(
-                [olcum_serisi(k2["frekanslar"], k2["olcum"], k2["olcum_std"], ad=f"{d.dogrulama.recete_adi} ölçüm"),
-                 tahmin_serisi(k2["tahmin"], ad=f"Tahmin (K={k2['tahmin'].K:.0f}, ayar yok)")],
-                f"{d.dogrulama.recete_adi} · Koşul 2 (30 mm boşluk): bağımsız sınama"))
-
-        return render_template(
-            "dogrulama.html", d=d, kor_satirlari=kor_satirlari, kayitlar=kayitlar, eposta=eposta,
-            montaj_adi=MONTAJ_ADI, K_degerleri=sabitler.KOR_TAHMIN_K_DEGERLERI,
-            dosyalar=dosyalar, olculen_adlar=olculen_adlar, secili=secili, olcum_grafik=olcum_grafik,
-            kal_grafik=kal_grafik, dog_grafik=dog_grafik, k2_grafik=k2_grafik, K_baslangic=sabitler.K_BASLANGIC,
-        )
-
-    @app.post("/kor-tahmin/<ad>")
-    def kor_tahmin_kaydet(ad):
-        if ad not in recete_deposu.ham_receteler(app.config["RECETE_DOSYASI"]):
-            abort(404)
-        if recete_deposu.kor_tahmini_var_mi(ad, app.config["TAHMIN_KLASORU"]):
-            flash(f"{ad} için kör tahmin zaten kaydedilmiş; ikinci kez kaydedilemez.", "hata")
-            return redirect(url_for("dogrulama"))
+    # ================= TEKNİK FÖY =================
+    def teknik_foy_verisi():
+        """Tek reçete için ürün bilgi sayfasının içeriği (HTML ve Markdown aynı veriden)."""
+        f = form_oku(request.args)
+        model, model_uyarilari = model_ve_uyarilar()
+        veri = {"f": f, "model": model, "model_uyarilari": model_uyarilari, "montajlar": [],
+                "bantlar": [int(b) for b in sabitler.DEGERLENDIRME_BANTLARI],
+                "tarih": datetime.now().strftime("%d.%m.%Y"), "foy_notu": FOY_NOTU}
+        hata_payi, kaynak = model.hata_payi
+        if hata_payi is None:
+            veri["hata_payi"] = "Tahmin hata payı: bilinmiyor (model henüz literatür verisiyle ayarlanmadı)."
+        elif kaynak == "dış sınama":
+            veri["hata_payi"] = f"Tahmin hata payı: ±{tr(hata_payi)} (dış sınama MAE)."
+        else:
+            veri["hata_payi"] = (f"Tahmin hata payı: ±{tr(hata_payi)} (iç sınama MAE; "
+                                 "dış sınama yok; hata payı iç sınamadan).")
+        if f["hatalar"]:
+            return veri
+        recete, mg = f["recete"], maliyet_girdileri()
+        bantlar = np.array(sabitler.DEGERLENDIRME_BANTLARI, dtype=float)
+        seriler = []
         try:
-            recete, _ = recete_deposu.recete_getir(ad, app.config["RECETE_DOSYASI"])
-        except (GecersizGirdiHatasi, recete_deposu.ReceteDepoHatasi) as e:
-            flash(f"{ad} geçersiz, kör tahmin yapılamaz: {e}", "hata")
-            return redirect(url_for("dogrulama"))
-        # 2 K × 2 montaj, aynı zaman damgasıyla (defter kararları 4.1 ve 6.2)
-        zaman = datetime.now(timezone.utc)
-        n = 0
-        for K in sabitler.KOR_TAHMIN_K_DEGERLERI:
-            for D in (sabitler.KOSUL1_HAVA_BOSLUGU, sabitler.KOSUL2_HAVA_BOSLUGU):
-                tahmin_kaydi.tahmin_kaydet(tahmin_et(recete, K=K, hava_boslugu=D), "kor",
-                                           klasor=app.config["TAHMIN_KLASORU"], zaman=zaman)
-                n += 1
-        flash(f"{ad}: {n} kör tahmin kaydedildi, reçete kilitlendi. E-posta metnini hocaya gönderin.", "basari")
-        return redirect(url_for("dogrulama"))
+            for D in FOY_MONTAJLARI_MM:
+                h = H.hedef_tahmini(panel(recete, hava_boslugu=birimler.mm_den_m(D)), model, n=N_DENEME,
+                                    maliyet_girdileri=mg, frekanslar=bantlar)
+                veri["montajlar"].append({"ad": montaj_adi(D), "D": D, "h": h, "resmi": resmi_montaj_mi(D / 1000)})
+                seriler.append(Seri(montaj_adi(D), h.frekanslar, h.alfa_medyan))
+        except (ValueError, KeyError) as e:
+            f["hatalar"].append(f"Hesaplanamadı: {e}")
+            return veri
+        veri["grafik"] = sekil_svg(ses_yutma_grafigi(seriler, "Montaja göre beklenen ses yutma (medyan)"))
+        m2 = recete_tartimi(recete, en=1.0, boy=1.0)
+        veri["m2"] = {"kuru_talas": m2.kuru_talas, "kuru_baglayici": m2.kuru_baglayici,
+                      "talas": m2.tartilacak_talas, "cozelti": m2.tartilacak_cozelti}
+        veri["maliyet"] = veri["montajlar"][1]["h"].maliyet_p5_p50_p95       # maliyet montajdan bağımsız
+        return veri
 
-    @app.post("/olcumler/yukle")
-    def olcum_yukle():
-        tur = request.form.get("tur")
-        dosya = request.files.get("dosya")
-        geri = redirect(url_for("dogrulama") + "#olcumler")
-        if tur not in OLCUM_DOSYALARI or dosya is None or not dosya.filename:
-            flash("Dosya türü seçin ve bir CSV dosyası ekleyin.", "hata")
-            return geri
-        if not dosya.filename.lower().endswith(".csv"):
-            flash("Yalnızca .csv dosyası yüklenebilir (Excel'de: Farklı Kaydet → CSV).", "hata")
-            return geri
-        ad, _, okuyucu = OLCUM_DOSYALARI[tur]
-        klasor = Path(app.config["OLCUM_KLASORU"])
-        klasor.mkdir(parents=True, exist_ok=True)
-        hedef = klasor / ad
-        fd, gecici = tempfile.mkstemp(dir=klasor, suffix=".csv")
-        try:
-            with os.fdopen(fd, "wb") as f:
-                dosya.save(f)
-            try:
-                okuyucu(Path(gecici))           # önce doğrula; hatalıysa eski dosyaya dokunma
-            except (OlcumVeriHatasi, UnicodeDecodeError) as e:
-                flash(f"{dosya.filename} yüklenmedi: {e}", "hata")
-                return geri
-            if hedef.exists():                    # eski dosyanın tarihli yedeği
-                shutil.copy2(hedef, klasor / f"{hedef.stem}.yedek-{datetime.now():%Y%m%d-%H%M%S}.csv")
-            os.replace(gecici, hedef)
-            gecici = None
-            flash(f"{dosya.filename} → {ad} olarak yüklendi.", "basari")
-        finally:
-            if gecici:
-                Path(gecici).unlink(missing_ok=True)
-        return geri
+    def foy_adresi_parametreleri():
+        """Teknik föy her zaman model.json'daki modelle hesaplanır; elle model/K taşınmaz."""
+        return {k: v for k, v in request.args.items() if k not in ("model", "K", "hesapla")}
 
-    @app.get("/olcumler/sablon/<tur>")
-    def olcum_sablonu(tur):
-        if tur not in OLCUM_DOSYALARI:
-            abort(404)
-        ad, sutunlar, _ = OLCUM_DOSYALARI[tur]
-        return Response(",".join(sutunlar) + "\n", mimetype="text/csv",
-                        headers={"Content-Disposition": f"attachment; filename={ad}"})
+    @app.get("/teknik-foy")
+    def teknik_foy():
+        veri = teknik_foy_verisi()
+        return render_template("teknik_foy.html", **veri, md_adresi=url_for("teknik_foy_md", **foy_adresi_parametreleri())), \
+            (400 if veri["f"]["hatalar"] else 200)
 
-    # ================= 3. RAPOR =================
+    @app.get("/teknik-foy.md")
+    def teknik_foy_md():
+        veri = teknik_foy_verisi()
+        if veri["f"]["hatalar"]:
+            return Response("; ".join(veri["f"]["hatalar"]), status=400, mimetype="text/plain; charset=utf-8")
+        ad = veri["f"]["yuklenen"] or "panel"
+        return Response(render_template("teknik_foy.md", **veri), mimetype="text/markdown; charset=utf-8",
+                        headers={"Content-Disposition": f"attachment; filename=teknik_foy_{ad}.md"})
+
+    # ================= RAPOR =================
     @app.get("/rapor")
     def rapor():
-        html = md.markdown(rapor_modulu.markdown_rapor(durum()), extensions=["tables"])
-        return render_template("rapor.html", rapor_html=html)
-
-    @app.get("/rapor.md")
-    def rapor_indir():
-        return Response(rapor_modulu.markdown_rapor(durum()), mimetype="text/markdown; charset=utf-8",
-                        headers={"Content-Disposition": f"attachment; filename=akustik_rapor_{datetime.now():%Y%m%d}.md"})
-
-    @app.get("/grafik/<ad>.png")
-    def grafik_indir(ad):
-        d = durum()
-        if ad == "kalibrasyon" and d.kalibrasyon:
-            fig = kalibrasyon_grafigi(d.kalibrasyon)
-        elif ad == "dogrulama" and d.dogrulama:
-            fig = dogrulama_grafigi(d.dogrulama)
-        else:
-            abort(404)
-        tampon = io.BytesIO()
-        fig.savefig(tampon, format="png", bbox_inches="tight", dpi=200)
-        plt.close(fig)
-        return Response(tampon.getvalue(), mimetype="image/png",
-                        headers={"Content-Disposition": f"attachment; filename={ad}.png"})
+        """Son literatür analizinin raporu (python -m talas_akustik.literatur ile aynı)."""
+        cikti = Path(app.config["LITERATUR_CIKTI"])
+        yol = cikti / "rapor.md"
+        if not yol.exists():
+            return render_template("rapor.html", rapor_html=None, senaryo_var=False)
+        metin = yol.read_text(encoding="utf-8")
+        metin = re.sub(r"!\[(.*?)\]\((sinama_M\d\.png)\)",
+                       lambda m: f"![{m.group(1)}]({url_for('literatur_dosya', ad=m.group(2))})", metin)
+        rapor_html = md.markdown(metin, extensions=["tables"])
+        # "Model nasıl çalışıyor?" kutusu §3'ün başlığından hemen sonra, model tablosunun üstüne girer.
+        bolum3 = re.search(r"<h2>3\. Kalibrasyon[^<]*</h2>\s*", rapor_html)
+        bolme = bolum3.end() if bolum3 else 0
+        # Ölçülen kip sonuçları raporda model tablosunda değil, seçilen model için "Tanı" alt bölümünde verilir.
+        kip_notu = ("Bu raporda iki kipin hataları, seçilen model için aşağıdaki \"Tanı\" bölümünde yan yana verilmiştir."
+                    if "Tanı: φ ve σ ölçülmüş" in metin else None)
+        return render_template("rapor.html", rapor_html=rapor_html, rapor_once=rapor_html[:bolme],
+                               rapor_sonra=rapor_html[bolme:], kip_notu=kip_notu,
+                               senaryo_var=(cikti / "senaryolar.csv").exists())
 
     return app
 
 
+def konsolu_hazirla():
+    """Windows konsolu (ör. Türkçe cp1254) bazı karakterleri yazamaz; çökmek yerine '?' yazılsın."""
+    for akim in (sys.stdout, sys.stderr):
+        try:
+            akim.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main():
+    konsolu_hazirla()
     app = create_app()
-    print("Talaş Akustik Simülasyon Aracı → http://127.0.0.1:5000  (durdurmak için Ctrl+C)")
+    print("Talaş Akustik Simülasyon Aracı -> http://127.0.0.1:5000  (durdurmak için Ctrl+C)")
     app.run(host="127.0.0.1", port=5000, debug=False)
 
 

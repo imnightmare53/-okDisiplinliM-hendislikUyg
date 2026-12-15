@@ -1,16 +1,22 @@
 {% extends "temel.html" %}
 {% block baslik %}Rapor{% endblock %}
 {% block icerik %}
+{% if rapor_html %}
 <div class="baslik-satiri yazdirma">
-  <div></div>
+  <a href="{{ url_for('literatur') }}">← Literatür verisi</a>
   <div class="dugmeler">
-    <a class="dugme" href="{{ url_for('rapor_indir') }}">Markdown indir</a>
+    <a class="dugme" href="{{ url_for('literatur_dosya', ad='rapor.md') }}">Markdown indir</a>
+    {% if senaryo_var %}<a class="dugme ikincil" href="{{ url_for('literatur_dosya', ad='senaryolar.csv') }}">senaryolar.csv</a>{% endif %}
     <button class="dugme ikincil" onclick="window.print()">Yazdır / PDF</button>
   </div>
 </div>
-<p class="aciklama yazdirma">Rapor o anki verilerden üretilir: ölçüm eklendikçe bölümler kendiliğinden dolar.
-Grafikler için Doğrulama sayfasının en altındaki indirme bağlantılarını kullanın.</p>
 <article class="kart rapor">
-  {{ rapor_html|safe }}
+  {# Bilgilendirme kutusu model karşılaştırma tablosunun (§3) üstünde; başlık bulunamazsa raporun başında. #}
+  {{ rapor_once|safe }}
+  {% include "_model_nasil.html" %}
+  {{ rapor_sonra|safe }}
 </article>
+{% else %}
+<div class="mesaj uyari">Henüz analiz çalıştırılmadı. <a href="{{ url_for('literatur') }}">Literatür verisi</a> sekmesinden numuneleri girip analizi çalıştırın.</div>
+{% endif %}
 {% endblock %}

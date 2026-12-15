@@ -1,0 +1,37 @@
+﻿numune_id;kaynak_sekil;yontem;kontrol_ve_not;okuma_belirsizligi
+LASH2024-01;Şekil 7;vektör çıkarımı;"Şekil 7 (vektör, kesin). Kontrol: Şekil 8 raster okuma ort. fark 0.003, maks 0.004; Şekil 4 ile birebir aynı";0.005
+LASH2024-02;Şekil 7;vektör çıkarımı;Şekil 7 (vektör, kesin). Kontrol: Şekil 8 raster okuma ort. fark 0.002, maks 0.007;0.005
+LASH2024-03;Şekil 7;vektör çıkarımı;Şekil 7 (vektör, kesin). Kontrol: Şekil 8 raster okuma ort. fark 0.005, maks 0.016;0.005
+LASH2024-04;Şekil 7;vektör çıkarımı;"Şekil 7 (vektör, kesin). Kontrol: Şekil 8 raster okuma ort. fark 0.005, maks 0.015; Şekil 4 ile birebir aynı";0.005
+LASH2024-05;Şekil 7;vektör çıkarımı;"Şekil 7 (vektör, kesin). Kontrol: Şekil 8 raster okuma ort. fark 0.003, maks 0.006; Şekil 4 ile birebir aynı";0.005
+LASH2024-06;Şekil 7;vektör çıkarımı;Şekil 7 (vektör, kesin). Kontrol: Şekil 8 raster okuma ort. fark 0.002, maks 0.003;0.005
+LASH2024-07;Şekil 7;vektör çıkarımı;Şekil 7 (vektör, kesin). Kontrol: Şekil 8 raster okuma ort. fark 0.003, maks 0.004;0.005
+LASH2024-08;Şekil 7;vektör çıkarımı;"Şekil 7 (vektör, kesin). Kontrol: Şekil 8 raster okuma ort. fark 0.002, maks 0.005; Şekil 4 ile birebir aynı";0.005
+LASH2024-09;Şekil 7;vektör çıkarımı;"Şekil 7 (vektör, kesin). Kontrol: Şekil 8 raster okuma ort. fark 0.002, maks 0.003; Şekil 4 ile birebir aynı";0.005
+LASH2024-10;Şekil 7;vektör çıkarımı;Şekil 7 (vektör, kesin). Kontrol: Şekil 8 raster okuma ort. fark 0.003, maks 0.009;0.005
+LASH2024-11;Şekil 7;vektör çıkarımı;Şekil 7 (vektör, kesin). Kontrol: Şekil 8 raster okuma ort. fark 0.002, maks 0.003;0.005
+LASH2024-12;Şekil 7;vektör çıkarımı;"Şekil 7 (vektör, kesin). Kontrol: Şekil 8 raster okuma ort. fark 0.002, maks 0.004; Şekil 4 ile birebir aynı";0.005
+LASH2024-13;Şekil 7;vektör çıkarımı;"Şekil 7 (vektör, kesin). Kontrol: Şekil 8 raster okuma ort. fark 0.003, maks 0.007; Şekil 4 ile birebir aynı";0.005
+LASH2024-14;Şekil 7;vektör çıkarımı;Şekil 7 (vektör, kesin). Kontrol: Şekil 8 raster okuma ort. fark 0.005, maks 0.018;0.005
+LASH2024-15;Şekil 7;vektör çıkarımı;"Şekil 7 (vektör). Şekil 8'deki ""sample 15"" paneli numune 14 ile aynı veriyi gösteriyor (makale hatası); kullanılmadı.";0.005
+LASH2024-16;Şekil 7;vektör çıkarımı;"Şekil 7 (vektör, kesin). Kontrol: Şekil 8 raster okuma ort. fark 0.003, maks 0.011; Şekil 4 ile birebir aynı";0.005
+LASH2024-17;Şekil 7;vektör çıkarımı;"Şekil 7 (vektör, kesin). Kontrol: Şekil 8 raster okuma ort. fark 0.003, maks 0.007; Şekil 4 ile birebir aynı";0.005
+LASH2024-18;Şekil 7;vektör çıkarımı;Şekil 7 (vektör, kesin). Kontrol: Şekil 8 raster okuma ort. fark 0.002, maks 0.003;0.005
+LASH2024-19;Şekil 7;vektör çıkarımı;Şekil 7 (vektör, kesin). Kontrol: Şekil 8 raster okuma ort. fark 0.002, maks 0.005;0.005
+LASH2024-20;Şekil 7;vektör çıkarımı;"Şekil 7 (vektör, kesin). Kontrol: Şekil 8 raster okuma ort. fark 0.002, maks 0.004; Şekil 4, Şekil 6 ile birebir aynı";0.005
+LASH2024-12-H10;Şekil 5;vektör çıkarımı;Şekil 5 (vektör). Aynı şekildeki boşluksuz eğri, Şekil 7 ile maks fark 0.000;0.005
+LASH2024-12-H30;Şekil 5;vektör çıkarımı;Şekil 5 (vektör). Aynı şekildeki boşluksuz eğri, Şekil 7 ile maks fark 0.000;0.005
+LASH2024-17-H10;Şekil 5;vektör çıkarımı;Şekil 5 (vektör). Aynı şekildeki boşluksuz eğri, Şekil 7 ile maks fark 0.000;0.005
+LASH2024-17-H30;Şekil 5;vektör çıkarımı;"Şekil 5 (vektör). Aynı şekildeki boşluksuz eğri, Şekil 7 ile maks fark 0.000; Şekil 6 ile maks fark 0.000";0.005
+LASH2024-18-H30;Şekil 6;vektör çıkarımı;"YENİ SATIR: Şekil 6'daki ""30 mm, 30 mm hava boşluğu"" eğrisi; Şekil 6'nın 50 mm boşluksuz eğrisi numune 20 ile aynı (maks fark 0.000), yani mesh 16 → numune 18";0.005
+BOUB2021-R-PS3-080;Şekil 4;vektör çıkarımı;Şekil 4 eğrisi (vektör), 1/3 oktav merkezinde okundu. Şekil 5 oktav işaretleriyle (125/250/500/1000 Hz) uyumlu;0.005
+BOUB2021-R-PS4-080;Şekil 4;vektör çıkarımı;"Şekil 4 eğrisi (vektör), 1/3 oktav merkezinde okundu. Şekil 7 ile ort. fark 0.001, maks 0.003; Şekil 5 oktav işaretleriyle uyumlu";0.005
+BOUB2021-R-PS5-080;Şekil 4;vektör çıkarımı;"Şekil 4 eğrisi (vektör), 1/3 oktav merkezinde okundu. Şekil 7 ile ort. fark 0.002, maks 0.006; Şekil 5 oktav işaretleriyle uyumlu";0.005
+BOUB2021-R-PS6-080;Şekil 4;vektör çıkarımı;Şekil 4 eğrisi (vektör), 1/3 oktav merkezinde okundu. Şekil 5 oktav işaretleriyle (125/250/500/1000 Hz) uyumlu;0.005
+BOUB2021-R-PS7-080;Şekil 4;vektör çıkarımı;"Şekil 4 eğrisi (vektör), 1/3 oktav merkezinde okundu. Şekil 7 ile ort. fark 0.003, maks 0.012; Şekil 5 oktav işaretleriyle uyumlu";0.005
+BOUB2021-R-PS8-080;Şekil 4;vektör çıkarımı;Şekil 4 eğrisi (vektör), 1/3 oktav merkezinde okundu. Şekil 5 oktav işaretleriyle (125/250/500/1000 Hz) uyumlu;0.005
+BOUB2021-B-PS4-080;Şekil 7;vektör çıkarımı;"Şekil 7 kesikli eğri; tek kaynak. Aynı şekildeki kızılağaç eğrileri Şekil 4 ile ort. 0,002 farkla tutuyor";0.01
+BOUB2021-B-PS5-080;Şekil 7;vektör çıkarımı;"Şekil 7 kesikli eğri; tek kaynak. Aynı şekildeki kızılağaç eğrileri Şekil 4 ile ort. 0,002 farkla tutuyor";0.01
+BOUB2021-B-PS7-080;Şekil 7;vektör çıkarımı;"Şekil 7 kesikli eğri; tek kaynak. Aynı şekildeki kızılağaç eğrileri Şekil 4 ile ort. 0,002 farkla tutuyor";0.01
+KARL2012-01;Şekil 2 (Acacia, üçgen);raster: şekil eşleme + büyütülmüş görsel kontrol;250, 500 ve 4000 Hz işaretleri başka işaretlerin altında kaldığı için boş bırakıldı;0.02
+KARL2012-03;Şekil 2 (Manii, kare);raster: şekil eşleme + büyütülmüş görsel kontrol;"315 Hz işareti dairenin altında kaldığı için boş bırakıldı; 250 Hz kısmen görünüyor";0.02

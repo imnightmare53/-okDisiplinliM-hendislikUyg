@@ -45,6 +45,8 @@ class Seri:
     gecerli: np.ndarray | None = None   # tahmin: Miki geçerliliği; ölçüm: None
     std: np.ndarray | None = None       # ölçüm: standart sapma (adım 9)
     olcum_mu: bool = False
+    bant_alt: np.ndarray | None = None  # tahmin: belirsizlik bandı alt sınırı (%5)
+    bant_ust: np.ndarray | None = None  # tahmin: belirsizlik bandı üst sınırı (%95)
 
 
 def tahmin_serisi(tahmin, ad: str | None = None) -> Seri:
@@ -82,6 +84,10 @@ def ses_yutma_grafigi(seriler: list[Seri], baslik: str = "Ses yutma eğrisi", do
     for i, seri in enumerate(seriler):
         renk, isaret = SERI_RENKLERI[i], ISARETCILER[i]
         f, a = np.asarray(seri.frekanslar, float), np.asarray(seri.alfa, float)
+
+        if seri.bant_alt is not None and seri.bant_ust is not None:
+            ax.fill_between(f, seri.bant_alt, seri.bant_ust, color=renk, alpha=0.15, linewidth=0, zorder=2,
+                            label="Belirsizlik bandı (%5–95)")
 
         cizgi = "--" if seri.olcum_mu else "-"
         ax.plot(f, a, cizgi, color=renk, linewidth=1.75, zorder=3, label=seri.ad)
@@ -134,7 +140,7 @@ def ses_yutma_grafigi(seriler: list[Seri], baslik: str = "Ses yutma eğrisi", do
         tutamaclar.append(plt.Line2D([], [], marker="o", linestyle="none", markerfacecolor="white",
                                      markeredgecolor=YAZI_IKINCIL, markersize=6))
         etiketler.append("İçi boş: Miki geçerlilik aralığı dışı")
-    if len(seriler) > 1 or gecersiz_var:
+    if len(seriler) > 1 or gecersiz_var or any(s.bant_alt is not None for s in seriler):
         ax.legend(tutamaclar, etiketler, loc="upper left", fontsize=8, frameon=False,
                   labelcolor=YAZI_ANA)
 
@@ -176,67 +182,3 @@ def _kisa_ad(ad: str, seriler: list[Seri]) -> str:
     kendi = ad.split(" · ")
     farkli = [kendi[i] for i in range(len(kendi)) if len({p[i] for p in parcalar}) > 1]
     return " · ".join(farkli) if farkli else ad
-
-
-# ---------- Adım 9: ölçüm, doğrulama ve kalibrasyon grafikleri ----------
-
-def olcum_serisi(frekanslar, ortalama, std=None, ad: str = "Ölçüm") -> Seri:
-    """Ölçüm ortalaması ± std → kesikli çizgili, hata çubuklu seri."""
-    return Seri(ad=ad, frekanslar=np.asarray(frekanslar, float), alfa=np.asarray(ortalama, float),
-                std=None if std is None else np.asarray(std, float), olcum_mu=True)
-
-
-def dogrulama_grafigi(dogrulama, dosya=None):
-    """Ölçüm + kör tahmin + ayarlı tahmin aynı grafikte (Geliştirme planı öncelik 6)."""
-    seriler = [
-        olcum_serisi(dogrulama.frekanslar, dogrulama.olcum, dogrulama.olcum_std,
-                     ad=f"{dogrulama.recete_adi} ölçüm (ort. ± std)"),
-        tahmin_serisi(dogrulama.kor_tahmin, ad=f"Kör tahmin (K={dogrulama.kor_tahmin.K:g}) · "
-                                                 f"OMF {dogrulama.kor_hata.omf:.2f}".replace(".", ",")),
-        tahmin_serisi(dogrulama.ayarli_tahmin, ad=f"Ayarlı tahmin (K={dogrulama.ayarli_tahmin.K:.0f}) · "
-                                                    f"OMF {dogrulama.ayarli_hata.omf:.2f}".replace(".", ",")),
-    ]
-    return ses_yutma_grafigi(seriler, baslik=f"{dogrulama.recete_adi} doğrulama: tahmin ve ölçüm (Koşul 1)",
-                             dosya=dosya)
-
-
-def kalibrasyon_grafigi(kalibrasyon, dosya=None):
-    """J(K) eğrisi: seçilen K ve diğer yerel minimumlar işaretli.
-
-    Raporun kenar kontrolünü (minimum aralığın ucunda değil) ve
-    defter 9.1'deki iki vadi durumunu görünür kılar.
-    """
-    from talas_akustik.kalibrasyon.k_ayari import yerel_minimumlar
-
-    fig, ax = plt.subplots(figsize=(8, 4), dpi=150)
-    ax.plot(kalibrasyon.tarama_K, kalibrasyon.tarama_J, color=SERI_RENKLERI[0], linewidth=1.75)
-    ax.plot([kalibrasyon.K], [kalibrasyon.J], "o", color=SERI_RENKLERI[0], markersize=8,
-            markeredgecolor="white", markeredgewidth=1.5, zorder=4)
-    ax.annotate(f"Seçilen K = {_binlik(kalibrasyon.K)}", xy=(kalibrasyon.K, kalibrasyon.J),
-                xytext=(8, 10), textcoords="offset points", color=YAZI_ANA, fontsize=8)
-    for k, j in yerel_minimumlar(kalibrasyon.tarama_K, kalibrasyon.tarama_J)[1:]:
-        ax.plot([k], [j], "o", markerfacecolor="white", markeredgecolor=SERI_RENKLERI[0],
-                markeredgewidth=1.5, markersize=8, zorder=4)
-        ax.annotate(f"diğer yerel minimum K ≈ {_binlik(float(f'{k:.3g}'))}", xy=(k, j), xytext=(-10, -4),
-                    textcoords="offset points", color=YAZI_IKINCIL, fontsize=8, ha="right", va="top")
-    ax.axvline(sabitler.K_BASLANGIC, color=YAZI_IKINCIL, linestyle="--", linewidth=1)
-    ax.annotate(f"başlangıç K = {sabitler.K_BASLANGIC:g}", xy=(sabitler.K_BASLANGIC, 1), xycoords=("data", "axes fraction"),
-                xytext=(4, -12), textcoords="offset points", color=YAZI_IKINCIL, fontsize=8)
-
-    ax.set_xscale("log")
-    ax.set_yscale("log")
-    ax.set_xlabel("K (Kozeny-Carman katsayısı)", color=YAZI_IKINCIL)
-    ax.set_ylabel("J(K): ortalama kare hata", color=YAZI_IKINCIL)
-    ax.grid(True, which="major", color=IZGARA, linewidth=0.75)
-    ax.set_axisbelow(True)
-    for kenar in ("top", "right"):
-        ax.spines[kenar].set_visible(False)
-    for kenar in ("left", "bottom"):
-        ax.spines[kenar].set_color(EKSEN)
-    ax.tick_params(colors=YAZI_IKINCIL, labelsize=8)
-    adlar = ", ".join(kalibrasyon.recete_hatalari)
-    ax.set_title(f"Kalibrasyon: K taraması ({adlar}, Koşul 1)", loc="left", color=YAZI_ANA, fontsize=11)
-    fig.tight_layout()
-    if dosya is not None:
-        fig.savefig(dosya, bbox_inches="tight")
-    return fig

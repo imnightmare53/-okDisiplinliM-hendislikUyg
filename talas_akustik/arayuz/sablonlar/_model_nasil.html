@@ -1,0 +1,26 @@
+{# Model nasıl çalışıyor? — Literatür verisi ve Rapor sayfalarında ortak bilgilendirme kutusu.
+   İsteğe bağlı değişken: kip_notu (tablonun altına eklenecek cümle). #}
+<details open class="yardim model-nasil">
+  <summary><strong>Model nasıl çalışıyor?</strong></summary>
+
+  <div class="zincir" role="img" aria-label="Tarif, 1. halka ile φ ve σ'ya; φ ve σ, 2. halka ile α'ya dönüşür">
+    <div class="zincir-kutu"><strong>Tarif</strong><small>yoğunluk, tane boyu, bağlayıcı, kalınlık</small></div>
+    <div class="zincir-ok"><strong>1. halka</strong><span class="ok-isaret" aria-hidden="true"></span><small>K ve ρp burada kullanılıyor</small></div>
+    <div class="zincir-kutu"><strong>φ ve σ</strong><small>gözeneklilik, hava akış direnci</small></div>
+    <div class="zincir-ok"><strong>2. halka</strong><span class="ok-isaret" aria-hidden="true"></span><small>Miki ya da JCA formülü burada</small></div>
+    <div class="zincir-kutu"><strong>α</strong><small>ses yutma katsayısı</small></div>
+  </div>
+
+  <p>Gözeneklilik (φ) ve hava akış direnci (σ) α'yı doğrudan belirler, ama panel üretilmediği için ölçülmüş değil, tariften tahmin ediliyorlar. Bu tahmin 1. halkada yapılır: φ yoğunluk ve ρp'den, σ de Kozeny-Carman formülüyle K'dan hesaplanır. 2. halkada akustik formül (Miki ya da JCA) bu değerlerden α eğrisini hesaplar.</p>
+
+  <table class="dar">
+    <thead><tr><th>Kip</th><th>φ ve σ nereden gelir</th><th>Neyi sınar</th></tr></thead>
+    <tbody>
+      <tr><td>Tarif kipi (asıl sonuç)</td><td>Tariften tahmin edilir</td><td>Zincirin tamamını (1. + 2. halka)</td></tr>
+      <tr><td>Ölçülen kipi (kontrol)</td><td>Makalede ölçülmüş değerler</td><td>Yalnızca 2. halkayı</td></tr>
+    </tbody>
+  </table>
+
+  <p>İki kipin hatası karşılaştırılarak hatanın nereden geldiği bulunur. Ölçülen kipi iyi, tarif kipi kötüyse akustik formül çalışıyor; sorun φ ve σ'nın tahmininde. İkisi de kötüyse akustik formül de yetersizdir.</p>
+  {% if kip_notu %}<p>{{ kip_notu }}</p>{% endif %}
+</details>
