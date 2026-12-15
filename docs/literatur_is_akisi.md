@@ -102,6 +102,8 @@ Makale JCA model eğrisini de veriyorsa, bu eğri `egri=model_jca` olarak ayrıc
    Komut en sonda okuma farklarının medyanını verir. Bu değer `analiz.py` dosyasındaki `ESITLIK_TOLERANSI` (0,02) ile karşılaştırılır. Tolerans gerekirse ekip kararıyla değiştirilir; komut bu sabiti değiştirmez.
 6. Okuma dosyaları silinmez ve commit'lenir, çünkü verinin ham kaydıdır.
 
+Lashgari ve Boubel şekilleri vektör olduğundan değerler PDF'ten sayısal olarak çıkarıldı ve ikinci bir şekille çapraz kontrol edildi (ortalama fark ≤ 0,005). Karlinasari raster olduğundan görsel okundu (±0,02). Okumaları tek okuyucu (Claude) yaptı.
+
 ## Gruplar ve roller
 
 Bu bölüm, Literatür verisi sekmesindeki "Grup ve rol nedir?" kutusuyla aynıdır. Kutudaki metinler `talas_akustik/arayuz/literatur_web.py` içindeki `GRUP_ACIKLAMA` ve `ROL_ACIKLAMA` sözlüklerinden gelir; biri değişirse öbürü de güncellenmelidir.
