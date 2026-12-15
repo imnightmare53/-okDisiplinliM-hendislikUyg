@@ -204,6 +204,8 @@ Kozeny-Carman bağıntısı, havanın akabildiği boşluğu ister; talaşta bu, 
 
 Maliyet fiyatları `veri/maliyet.json` dosyasındadır. Şu an ana rapordaki ön değerler kullanılıyor; **tarihli tekliflerle güncellenmelidir**.
 
+Düzeltme (15.12.2026): ince ayar adımı da arama aralığıyla sınırlandırıldı; önceki sürümde aralık dışına çıkabiliyordu. Aralıklar ve seçim kuralı değişmedi.
+
 ## Bilinen sınırlılıklar
 
 - Preslenmiş, sitrik asitli odun talaşı için literatürde ses yutma ölçümü bulunamadı. Bu yüzden tahminler aktarım hatasını taşır.

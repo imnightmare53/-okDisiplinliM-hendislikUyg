@@ -154,8 +154,11 @@ def kalibre_et(numuneler, kod: str, rho_p_sabit: float | None = None) -> Kalibra
             J = _amac(numuneler, kod, p(x), iliskiler, ortalama)
             if J < en_iyi[0]:
                 en_iyi = (J, x)
+    # İnce ayar da arama aralığıyla sınırlı (15.12.2026 düzeltmesi: önceden sınırsızdı, aralık dışına çıkabiliyordu).
+    sinirlar = [LOG_K_ARALIGI] + ([RHO_P_ARALIGI] if ayarla_rho else [])
     sonuc = minimize(lambda x: _amac(numuneler, kod, p(x), iliskiler, ortalama), en_iyi[1],
-                     method="Nelder-Mead", options={"xatol": 1e-4, "fatol": 1e-8, "maxiter": 400})
+                     method="Nelder-Mead", bounds=sinirlar,
+                     options={"xatol": 1e-4, "fatol": 1e-8, "maxiter": 400})
     x = sonuc.x if sonuc.fun <= en_iyi[0] else np.array(en_iyi[1])
     params = p(x)
 
