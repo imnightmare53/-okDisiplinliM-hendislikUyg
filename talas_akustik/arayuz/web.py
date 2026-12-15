@@ -456,7 +456,15 @@ def create_app(ayarlar: dict | None = None) -> Flask:
         metin = yol.read_text(encoding="utf-8")
         metin = re.sub(r"!\[(.*?)\]\((sinama_M\d\.png)\)",
                        lambda m: f"![{m.group(1)}]({url_for('literatur_dosya', ad=m.group(2))})", metin)
-        return render_template("rapor.html", rapor_html=md.markdown(metin, extensions=["tables"]),
+        rapor_html = md.markdown(metin, extensions=["tables"])
+        # "Model nasıl çalışıyor?" kutusu §3'ün başlığından hemen sonra, model tablosunun üstüne girer.
+        bolum3 = re.search(r"<h2>3\. Kalibrasyon[^<]*</h2>\s*", rapor_html)
+        bolme = bolum3.end() if bolum3 else 0
+        # Ölçülen kip sonuçları raporda model tablosunda değil, seçilen model için "Tanı" alt bölümünde verilir.
+        kip_notu = ("Bu raporda iki kipin hataları, seçilen model için aşağıdaki \"Tanı\" bölümünde yan yana verilmiştir."
+                    if "Tanı: φ ve σ ölçülmüş" in metin else None)
+        return render_template("rapor.html", rapor_html=rapor_html, rapor_once=rapor_html[:bolme],
+                               rapor_sonra=rapor_html[bolme:], kip_notu=kip_notu,
                                senaryo_var=(cikti / "senaryolar.csv").exists())
 
     return app

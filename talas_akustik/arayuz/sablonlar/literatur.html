@@ -50,6 +50,7 @@ Kurallar: <code>docs/literatur_is_akisi.md</code>.</p>
     {% endfor %}
     </tbody>
   </table>
+  {% include "_model_nasil.html" %}
   <form method="post" action="{{ url_for('literatur_analiz') }}" style="margin-top:1rem"
         onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').textContent='Çalışıyor… (yaklaşık 10–30 sn)';">
     <button class="dugme" type="submit" {{ 'disabled' if katalog_hatasi }}>Analizi çalıştır</button>

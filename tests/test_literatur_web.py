@@ -277,3 +277,48 @@ def test_gecici_klasor_uyarisi(ortam, monkeypatch, tmp_path):
     # Geçici klasör başka bir yerdeyse uyarı çıkmaz
     monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path / "baska_gecici"))
     assert LW.GECICI_KLASOR_UYARISI not in html(istemci.get("/literatur"))
+
+
+# ---------------- "Model nasıl çalışıyor?" bilgilendirme kutusu ----------------
+
+RAPOR_MD = """# Literatür raporu
+
+## 1. Katalog
+
+Deneme.
+
+## 3. Kalibrasyon ve sınama
+
+| Model | K | ρ_p (kg/m³) | Kalibrasyon MAE |
+|---|---|---|---|
+| M1 Miki | 180 | 500 | 0,05 |
+{tani}
+## 5. Sınırlılıklar
+"""
+TANI = "\n### Tanı: φ ve σ ölçülmüş değerlerle verilseydi (akustik model hatası ↔ Kozeny-Carman hatası)\n\n- kalibrasyon: MAE 0,03\n"
+KIP_NOTU = "Bu raporda iki kipin hataları"
+
+
+def test_model_kutusu_literatur_sayfasinda(ortam):
+    istemci, _ = ortam
+    istemci.post("/literatur/kaydet", data=FORM)
+    sayfa = html(istemci.get("/literatur"))
+    assert sayfa.count("Model nasıl çalışıyor?") == 1
+    assert sayfa.index("Model nasıl çalışıyor?") < sayfa.index("Analizi çalıştır")
+    assert "<details open" in sayfa and "1. halka" in sayfa and "2. halka" in sayfa
+    assert KIP_NOTU not in sayfa
+
+
+@pytest.mark.parametrize("tani", [TANI, ""])
+def test_model_kutusu_rapor_sayfasinda_tablonun_ustunde(ortam, tani):
+    istemci, klasor = ortam
+    cikti = klasor.parent / "cikti"
+    cikti.mkdir()
+    (cikti / "rapor.md").write_text(RAPOR_MD.format(tani=tani), encoding="utf-8")
+    r = istemci.get("/rapor")
+    assert r.status_code == 200
+    sayfa = html(r)
+    assert sayfa.count("Model nasıl çalışıyor?") == 1
+    kutu = sayfa.index("Model nasıl çalışıyor?")
+    assert sayfa.index("3. Kalibrasyon ve sınama") < kutu < sayfa.index("<table>", sayfa.index("3. Kalibrasyon"))
+    assert (KIP_NOTU in sayfa) == bool(tani)

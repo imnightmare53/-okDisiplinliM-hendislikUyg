@@ -11,7 +11,10 @@
   </div>
 </div>
 <article class="kart rapor">
-  {{ rapor_html|safe }}
+  {# Bilgilendirme kutusu model karşılaştırma tablosunun (§3) üstünde; başlık bulunamazsa raporun başında. #}
+  {{ rapor_once|safe }}
+  {% include "_model_nasil.html" %}
+  {{ rapor_sonra|safe }}
 </article>
 {% else %}
 <div class="mesaj uyari">Henüz analiz çalıştırılmadı. <a href="{{ url_for('literatur') }}">Literatür verisi</a> sekmesinden numuneleri girip analizi çalıştırın.</div>

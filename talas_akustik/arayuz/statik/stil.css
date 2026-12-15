@@ -167,3 +167,24 @@ aside.veri-yeri { margin: 1.5rem 0 .5rem; padding: .7rem 1rem; border: 1px solid
 aside.veri-yeri code { display: block; margin: .2rem 0; word-break: break-all; }
 aside.veri-yeri p { margin: .4rem 0 0; }
 .gecici-uyari { font-size: 1rem; }
+/* ---------- Model nasıl çalışıyor? (_model_nasil.html) ---------- */
+details.model-nasil summary { color: var(--yazi); }
+.zincir { display: flex; align-items: stretch; gap: .5rem; margin: .8rem 0; }
+.zincir-kutu { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: .15rem; text-align: center;
+  padding: .6rem .7rem; border: 1px solid var(--cizgi); border-radius: 8px; background: var(--zemin); }
+.zincir-ok { flex: 0 0 12rem; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; gap: .1rem; font-size: .85rem; }
+.zincir small { color: var(--yazi-2); font-size: .78rem; line-height: 1.3; }
+.zincir-ok small { white-space: nowrap; }
+details.model-nasil table.dar { min-width: 0; }
+.ok-isaret { position: relative; width: 100%; height: 0; border-top: 1px solid var(--yazi-2); margin: .3rem 0 .4rem; }
+.ok-isaret::after { content: ""; position: absolute; right: -1px; top: -6px;
+  border-left: 8px solid var(--yazi-2); border-top: 5.5px solid transparent; border-bottom: 5.5px solid transparent; }
+@media (max-width: 860px) {
+  .zincir { flex-direction: column; }
+  .zincir-ok { flex: none; padding: .2rem 0; }
+  .zincir-ok small { white-space: normal; }
+  .ok-isaret { width: 0; height: 1.6rem; border-top: 0; border-left: 1px solid var(--yazi-2); margin: .3rem 0 .4rem; }
+  .ok-isaret::after { right: auto; top: auto; left: -6px; bottom: -1px;
+    border-top: 8px solid var(--yazi-2); border-left: 5.5px solid transparent; border-right: 5.5px solid transparent; border-bottom: 0; }
+}
